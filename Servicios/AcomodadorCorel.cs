@@ -389,9 +389,20 @@ namespace TithorAutomation.Servicios
             bool grupoComandosIniciado = false;
             bool huboCambios = false;
             Exception errorAplicacion = null;
+            bool estadoCapturado = false;
+            bool eventosOriginales = true;
+            bool optimizacionOriginal = false;
 
             try
                 {
+                // Sin esto Corel redibuja y lanza eventos tras cada giro o movimiento:
+                // con PowerClips pesados el acomodo puede quedar casi detenido.
+                eventosOriginales = corel.EventsEnabled;
+                optimizacionOriginal = corel.Optimization;
+                estadoCapturado = true;
+                corel.EventsEnabled = false;
+                corel.Optimization = true;
+
                 documento.BeginCommandGroup("Acomodar elementos");
                 grupoComandosIniciado = true;
 
@@ -445,6 +456,12 @@ namespace TithorAutomation.Servicios
                     catch
                         {
                         }
+                    }
+
+                if (estadoCapturado)
+                    {
+                    try { corel.Optimization = optimizacionOriginal; } catch { }
+                    try { corel.EventsEnabled = eventosOriginales; } catch { }
                     }
 
                 try
