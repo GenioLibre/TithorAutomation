@@ -23,7 +23,7 @@ namespace TithorAutomation.Servicios
         public string NombreVariable { get; set; }
         public string NumeroVariable { get; set; }
         public bool AlinearBase { get; set; }
-        // Camisetas: el diseño se apoya 2 cm sobre la base y una franja de color rellena ese espacio.
+        // Mangas de camisetas: el diseño se apoya 2 cm sobre la base y una franja de color rellena ese espacio.
         public bool ElevarBase { get; set; }
     }
 
@@ -276,8 +276,9 @@ namespace TithorAutomation.Servicios
                 // Aplicar a todas las piezas de cualquier tipo de short,
                 // incluidas falda y pretina, sin depender del nombre de la pieza.
                 AlinearBase = string.Equals(solicitud.Pieza, "Short", StringComparison.OrdinalIgnoreCase),
-                // Solo camisetas (incluye sus shorts); las fundas no cambian.
-                ElevarBase = (solicitud.CodigoProducto ?? string.Empty).IndexOf("CAMISETA", StringComparison.OrdinalIgnoreCase) >= 0
+                // Solo las mangas de camisetas; el resto de piezas y las fundas no cambian.
+                ElevarBase = (solicitud.CodigoProducto ?? string.Empty).IndexOf("CAMISETA", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    AnalizadorMasterCorel.NormalizarCodigo(nombrePieza).Contains("manga")
             };
 
             if (grupo == null)
