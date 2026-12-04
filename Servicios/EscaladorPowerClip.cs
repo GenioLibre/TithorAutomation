@@ -177,8 +177,11 @@ namespace TithorAutomation.Servicios
                 if (!string.IsNullOrWhiteSpace(solicitud.NombreDestino))
                     grupos.TryGetValue(solicitud.NombreDestino, out grupo);
 
+                // Leer los nombres del grupo una vez y buscar cada pieza en el índice.
+                Dictionary<string, Shape> indice = grupo == null ? null : CrearIndiceNombres(grupo);
+
                 foreach (string nombrePieza in nombresPiezas)
-                    resultado.Add(CrearPiezaPedido(grupo, solicitud, nombrePieza));
+                    resultado.Add(CrearPiezaPedido(grupo, indice, solicitud, nombrePieza));
             }
 
             return resultado;
@@ -261,7 +264,7 @@ namespace TithorAutomation.Servicios
             }
         }
 
-        private PiezaEscalable CrearPiezaPedido(Shape grupo, MoldeProduccion solicitud, string nombrePieza)
+        private PiezaEscalable CrearPiezaPedido(Shape grupo, Dictionary<string, Shape> indice, MoldeProduccion solicitud, string nombrePieza)
         {
             PiezaEscalable entrada = new PiezaEscalable
             {
@@ -288,7 +291,8 @@ namespace TithorAutomation.Servicios
                 return entrada;
             }
 
-            Shape objeto = BuscarObjetoPorNombre(grupo, nombrePieza);
+            Shape objeto;
+            indice.TryGetValue(AnalizadorMasterCorel.NormalizarCodigo(nombrePieza), out objeto);
 
             if (objeto == null)
             {
@@ -305,6 +309,26 @@ namespace TithorAutomation.Servicios
                 !Positivo(contenedor.SizeHeight) || !Positivo(contenedor.SizeWidth) ? "Dimensiones inválidas" : "Listo";
             entrada.TieneContenido = TieneDisenoAplicado(contenedor);
             return entrada;
+        }
+
+        // Mismo recorrido que BuscarObjetoPorNombre: gana el primer objeto con cada nombre.
+        private Dictionary<string, Shape> CrearIndiceNombres(Shape raiz)
+        {
+            var indice = new Dictionary<string, Shape>(StringComparer.Ordinal);
+            AgregarAlIndice(raiz, indice);
+            return indice;
+        }
+
+        private void AgregarAlIndice(Shape objeto, Dictionary<string, Shape> indice)
+        {
+            string nombre = AnalizadorMasterCorel.NormalizarCodigo(ObtenerNombreSeguro(objeto));
+            if (!indice.ContainsKey(nombre)) indice.Add(nombre, objeto);
+
+            if (objeto.Type != cdrShapeType.cdrGroupShape || objeto.PowerClip != null)
+                return;
+
+            for (int i = 1; i <= objeto.Shapes.Count; i++)
+                AgregarAlIndice(objeto.Shapes[i], indice);
         }
 
         private Shape BuscarObjetoPorNombre(Shape raiz, string nombreBuscado)
@@ -386,14 +410,23 @@ namespace TithorAutomation.Servicios
             }
         }
 
-        private bool Contiene(Shape raiz, Shape buscado)
+        private bool ContieneId(Shape raiz, int buscado)
         {
-            if (raiz.StaticID == buscado.StaticID) return true;
+            if (raiz.StaticID == buscado) return true;
             Shapes hijos = raiz.PowerClip != null ? raiz.PowerClip.Shapes :
                 raiz.Type == cdrShapeType.cdrGroupShape ? raiz.Shapes : null;
             if (hijos == null) return false;
-            for (int i = 1; i <= hijos.Count; i++) if (Contiene(hijos[i], buscado)) return true;
+            for (int i = 1; i <= hijos.Count; i++) if (ContieneId(hijos[i], buscado)) return true;
             return false;
+        }
+
+        private void RecogerIds(Shape raiz, HashSet<int> ids)
+        {
+            ids.Add(raiz.StaticID);
+            Shapes hijos = raiz.PowerClip != null ? raiz.PowerClip.Shapes :
+                raiz.Type == cdrShapeType.cdrGroupShape ? raiz.Shapes : null;
+            if (hijos == null) return;
+            for (int i = 1; i <= hijos.Count; i++) RecogerIds(hijos[i], ids);
         }
 
         // Solo los objetos insertados por Tithor se consideran diseños reemplazables.
@@ -422,18 +455,26 @@ namespace TithorAutomation.Servicios
             if (!esGrupo && !esPowerClip)
                 throw new InvalidOperationException("Seleccione un único grupo o un PowerClip plantilla con contenido.");
             if (destinos.Count == 0) throw new InvalidOperationException("No hay piezas para esa selección.");
+
+            // Leer el diseño una sola vez para todos los destinos.
+            var idsDiseno = new HashSet<int>();
+            RecogerIds(diseno, idsDiseno);
+            int idDiseno = diseno.StaticID;
+            double anchoDiseno = diseno.SizeWidth;
+            double altoDiseno = diseno.SizeHeight;
+
             foreach (PiezaEscalable destino in destinos)
             {
                 if (destino.Estado != "Listo")
                     throw new InvalidOperationException(destino.Pieza + " " + destino.Talla + ": " + destino.Estado + ".");
                 Shape contenedor = destino.Contenedor;
-                if (Contiene(diseno, contenedor) || Contiene(contenedor, diseno))
+                if (idsDiseno.Contains(contenedor.StaticID) || ContieneId(contenedor, idDiseno))
                     throw new InvalidOperationException("El diseño debe estar separado de los moldes de destino.");
                 if (TieneDisenoAplicado(contenedor) && !reemplazar)
                     throw new InvalidOperationException("Hay PowerClips con diseños aplicados. Active Reemplazar contenido existente si desea sustituir esos diseños.");
                 double anchoFinal;
                 double altoFinal;
-                CalcularTamanoCobertura(diseno.SizeWidth, diseno.SizeHeight, contenedor.SizeWidth, contenedor.SizeHeight, out anchoFinal, out altoFinal);
+                CalcularTamanoCobertura(anchoDiseno, altoDiseno, contenedor.SizeWidth, contenedor.SizeHeight, out anchoFinal, out altoFinal);
                 }
             if (destinos.Select(x => x.Contenedor.StaticID).Distinct().Count() != destinos.Count)
                 throw new InvalidOperationException("Se detectaron contenedores duplicados. Revise los grupos del documento.");
@@ -744,8 +785,10 @@ namespace TithorAutomation.Servicios
 
             return contenido.Group();
             }
-        public int Aplicar(Document documento, Shape diseno, IList<PiezaEscalable> destinos, bool reemplazar, Action<int, int> progreso = null, VGCore.Application corelApp = null)
+        public int Aplicar(Document documento, Shape diseno, IList<PiezaEscalable> destinos, bool reemplazar, Action<int, int> progreso = null, VGCore.Application corelApp = null, bool validar = true)
             {
+            // El lote valida todas sus tareas antes de empezar y pasa validar = false.
+            if (validar)
             try { Validar(diseno, destinos, reemplazar); }
             catch (Exception ex)
             {

@@ -15,101 +15,64 @@ namespace TithorAutomation
     {
     public partial class frmPrincipal
         {
+        private System.Windows.Forms.Panel panelMockupsCache;
+
         private void TemporizadorCorel_Tick(object sender, EventArgs e)
             {
             if (IsDisposed || Disposing) return;
-            RevisarDocumentoMockup();
+
+            // Los mockups solo se revisan mientras su pantalla está visible;
+            // al volver a ella se revisan de inmediato (ver MostrarPanel).
+            if (panelMockupsCache == null) panelMockupsCache = BuscarPanelMockups();
+            if (panelMockupsCache != null && panelMockupsCache.Visible)
+                RevisarDocumentoMockup();
+
             ActualizarEstadoCorel();
             }
+
+        private static readonly System.Drawing.Color ColorConectado = System.Drawing.Color.FromArgb(46, 166, 111);
+        private static readonly System.Drawing.Color ColorDesconectado = System.Drawing.Color.FromArgb(217, 83, 79);
+        private static readonly System.Drawing.Color ColorSinDocumento = System.Drawing.Color.FromArgb(105, 112, 137);
+        private static readonly System.Drawing.Color ColorDocumento = System.Drawing.Color.FromArgb(44, 49, 82);
+
+        // Asignar solo si cambió: evita repintar las etiquetas en cada revisión.
+        private static void AsignarEtiqueta(System.Windows.Forms.Label etiqueta, string texto, System.Drawing.Color color)
+            {
+            if (etiqueta.Text != texto) etiqueta.Text = texto;
+            if (etiqueta.ForeColor != color) etiqueta.ForeColor = color;
+            }
+
         private void ActualizarEstadoCorel()
             {
             try
                 {
                 if (corelApp == null)
                     {
-                    lblEstadoCorel.Text =
-                        "● CorelDRAW desconectado";
-
-                    lblEstadoCorel.ForeColor =
-                        System.Drawing.Color.FromArgb(
-                            217,
-                            83,
-                            79
-                        );
-
-                    lblDocumentoActivo.Text =
-                        "Sin conexión";
-
+                    AsignarEtiqueta(lblEstadoCorel, "● CorelDRAW desconectado", ColorDesconectado);
+                    AsignarEtiqueta(lblDocumentoActivo, "Sin conexión", lblDocumentoActivo.ForeColor);
                     return;
                     }
 
-                int cantidadDocumentos =
-                    corelApp.Documents.Count;
+                int cantidadDocumentos = corelApp.Documents.Count;
 
-                lblEstadoCorel.Text =
-                    "● CorelDRAW 2026 conectado";
-
-                lblEstadoCorel.ForeColor =
-                    System.Drawing.Color.FromArgb(
-                        46,
-                        166,
-                        111
-                    );
+                AsignarEtiqueta(lblEstadoCorel, "● CorelDRAW 2026 conectado", ColorConectado);
 
                 if (cantidadDocumentos == 0)
                     {
                     if (documentoAnalisisColor != null || vistaPreviaActiva)
                         LimpiarResaltadoDesconectado();
-                    lblDocumentoActivo.Text =
-                        "Sin documento abierto";
-
-                    lblDocumentoActivo.ForeColor =
-                        System.Drawing.Color.FromArgb(
-                            105,
-                            112,
-                            137
-                        );
-
+                    AsignarEtiqueta(lblDocumentoActivo, "Sin documento abierto", ColorSinDocumento);
                     return;
                     }
 
-                string nombreDocumento =
-                    corelApp.ActiveDocument.Name;
-
-                lblDocumentoActivo.Text =
-                    "Documento: " + nombreDocumento;
-
-                lblDocumentoActivo.ForeColor =
-                    System.Drawing.Color.FromArgb(
-                        44,
-                        49,
-                        82
-                    );
+                AsignarEtiqueta(lblDocumentoActivo, "Documento: " + corelApp.ActiveDocument.Name, ColorDocumento);
                 }
             catch
                 {
                 corelApp = null;
                 LimpiarResaltadoDesconectado();
-
-                lblEstadoCorel.Text =
-                    "● CorelDRAW desconectado";
-
-                lblEstadoCorel.ForeColor =
-                    System.Drawing.Color.FromArgb(
-                        217,
-                        83,
-                        79
-                    );
-
-                lblDocumentoActivo.Text =
-                    "Sin documento abierto";
-
-                lblDocumentoActivo.ForeColor =
-                    System.Drawing.Color.FromArgb(
-                        105,
-                        112,
-                        137
-                    );
+                AsignarEtiqueta(lblEstadoCorel, "● CorelDRAW desconectado", ColorDesconectado);
+                AsignarEtiqueta(lblDocumentoActivo, "Sin documento abierto", ColorSinDocumento);
                 }
             }
         private VGCore.Application ObtenerCorel()

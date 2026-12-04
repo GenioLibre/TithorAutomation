@@ -130,6 +130,15 @@ namespace TithorAutomation
             return corel.ActiveDocument;
             }
 
+        // Actualiza el último análisis con lo que se acaba de aplicar, identificando cada molde por su clave.
+        private static void MarcarAplicados(List<PiezaEscalable> piezas, IEnumerable<PiezaEscalable> aplicados)
+            {
+            var claves = new HashSet<string>(aplicados.Select(x => x.Clave), StringComparer.Ordinal);
+            foreach (PiezaEscalable pieza in piezas)
+                if (claves.Contains(pieza.Clave))
+                    pieza.TieneContenido = true;
+            }
+
         private static string FirmaEscalar(IEnumerable<PiezaEscalable> piezas)
             {
             return string.Join("|", piezas
@@ -540,6 +549,8 @@ namespace TithorAutomation
                 bool temporizadorActivo = tmrConexionCorel.Enabled;
                 tmrConexionCorel.Stop();
 
+                var aplicados = new List<PiezaEscalable>();
+
                 try
                     {
                     foreach (TareaEscalar tarea in tareasAplicar)
@@ -562,8 +573,10 @@ namespace TithorAutomation
                                 lblEstadoEscalar.Text = "Aplicando " + tarea.DisenoConCorte + " - " + tarea.Pieza + ": " + actual + " de " + cantidad + "...";
                                 lblEstadoEscalar.Refresh();
                                 },
-                            ObtenerCorel());
+                            ObtenerCorel(),
+                            false); // ya validado arriba para todo el lote
 
+                        aplicados.AddRange(destinos);
                         tareasProcesadas++;
                         }
                     }
@@ -572,8 +585,9 @@ namespace TithorAutomation
                     if (temporizadorActivo) tmrConexionCorel.Start();
                     }
 
-                List<PiezaEscalable> resultado = escalador.AnalizarPedido(documento, planProduccionActual);
-                MostrarAnalisisEscalar(resultado);
+                // Sin reescanear el documento: marcar como aplicados los destinos procesados.
+                MarcarAplicados(piezas, aplicados);
+                MostrarAnalisisEscalar(piezas);
                 MostrarProgresoOperacion(prgEscalar, 1, 1);
                 lblEstadoEscalar.Text = "Pedido completado. Se procesaron " + destinosProcesados + " destinos.";
 
@@ -680,8 +694,9 @@ namespace TithorAutomation
                         tmrConexionCorel.Start();
                     }
 
-                List<PiezaEscalable> resultado = escalador.AnalizarPedido(documento, planProduccionActual);
-                MostrarAnalisisEscalar(resultado);
+                // Sin reescanear el documento: marcar como aplicados los destinos procesados.
+                MarcarAplicados(piezas, destinos);
+                MostrarAnalisisEscalar(piezas);
                 MostrarProgresoOperacion(prgEscalar, 1, 1);
 
                 TareaEscalar siguiente = tareasEscalar.FirstOrDefault(x => x.Estado == "Pendiente" || x.Estado == "Parcial");

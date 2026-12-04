@@ -417,6 +417,8 @@ namespace TithorAutomation.Servicios
                 double limiteSuperior = pagina.TopY;
 
                 DesagruparGruposSuperiores(resultado);
+                // Conversión lineal: pedir el factor a Corel una vez, no dos veces por pieza.
+                double factorDocumento = ConvertirMilimetrosADocumento(corel, documento, 1.0);
                 int colocadas = 0;
                 int totalColocar = resultado.Piezas.Count(x => x.Procesable && x.Forma != null);
                 progreso?.Invoke(0, totalColocar);
@@ -433,8 +435,8 @@ namespace TithorAutomation.Servicios
                         pieza.Forma.Rotate(90.0);
                         }
 
-                    double xDestino = limiteIzquierdo + ConvertirMilimetrosADocumento(corel, documento, pieza.XDestino);
-                    double yDestino = limiteSuperior - ConvertirMilimetrosADocumento(corel, documento, pieza.YDestino);
+                    double xDestino = limiteIzquierdo + pieza.XDestino * factorDocumento;
+                    double yDestino = limiteSuperior - pieza.YDestino * factorDocumento;
 
                     pieza.Forma.CenterX = xDestino;
                     pieza.Forma.CenterY = yDestino;
