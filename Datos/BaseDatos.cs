@@ -61,11 +61,46 @@ namespace TithorAutomation.Datos
             {
                 conexion.Open();
 
-                CrearTablas(conexion);
-                AsegurarPiezasMockups(conexion);
-                AsegurarPaginasMockups(conexion);
-                InsertarProductosIniciales(conexion);
+                int version = LeerVersionEsquema(conexion);
+
+                if (version > VersionEsquema)
+                {
+                    throw new InvalidOperationException(
+                        "La base de datos fue creada por una versión más reciente de Tithor Automation " +
+                        "(esquema " + version + "; esta versión usa " + VersionEsquema + "). Actualice la aplicación."
+                    );
+                }
+
+                // Todo o nada: una migración a medias no debe quedar guardada.
+                using (SQLiteTransaction transaccion = conexion.BeginTransaction())
+                {
+                    CrearTablas(conexion);
+
+                    if (version < 2)
+                    {
+                        AsegurarPiezasMockups(conexion);
+                        AsegurarPaginasMockups(conexion);
+                    }
+
+                    // Agregar aquí nuevas migraciones: if (version < 3) { ... }
+
+                    InsertarProductosIniciales(conexion);
+
+                    using (var comando = new SQLiteCommand("PRAGMA user_version = " + VersionEsquema + ";", conexion))
+                        comando.ExecuteNonQuery();
+
+                    transaccion.Commit();
+                }
             }
+        }
+
+        // Subir este número con cada cambio de esquema y agregar su migración en Inicializar.
+        private const int VersionEsquema = 2;
+
+        private static int LeerVersionEsquema(SQLiteConnection conexion)
+        {
+            using (var comando = new SQLiteCommand("PRAGMA user_version;", conexion))
+                return Convert.ToInt32(comando.ExecuteScalar());
         }
 
         private static void AsegurarPiezasMockups(SQLiteConnection conexion)

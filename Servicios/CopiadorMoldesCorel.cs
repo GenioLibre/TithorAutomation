@@ -7,7 +7,7 @@ namespace TithorAutomation.Servicios
     {
     public class CopiadorMoldesCorel
         {
-        private const string NombreCapaProduccion = "TITHOR_PRODUCCION";
+        private const string NombreCapaProduccion = NombresCorel.CapaProduccion;
         private const int ColumnasGrid = 10;
         private const double SeparacionGridMilimetros = 200.0;
         public int Copiar(VGCore.Application corelApp, VGCore.Document documentoDestino, string rutaMaster, PlanProduccion plan, Action<int, int> progreso)

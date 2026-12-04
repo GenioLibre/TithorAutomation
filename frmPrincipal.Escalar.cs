@@ -951,7 +951,7 @@ namespace TithorAutomation
                 for (int i = 1; i <= documento.ActivePage.Layers.Count; i++)
                     {
                     VGCore.Layer candidata = documento.ActivePage.Layers[i];
-                    if (string.Equals(candidata.Name, "TITHOR_PRODUCCION", StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(candidata.Name, NombresCorel.CapaProduccion, StringComparison.OrdinalIgnoreCase))
                         { capa = candidata; break; }
                     }
                 if (capa == null || capa.Shapes.Count == 0)

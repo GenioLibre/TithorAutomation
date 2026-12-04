@@ -26,6 +26,7 @@ internal static class PedidoTests
     public static void Ejecutar()
     {
         VariantesMockup();
+        NormalizacionTexto();
         CantidadesExcel();
         PersonalizacionFundasDesdeExcel();
         Identificadores();
@@ -50,6 +51,15 @@ internal static class PedidoTests
         Exigir(VarianteMockupCamiseta.DesdeCodigo("manga_corta_derecha") == null, "Una pieza no debe confundirse con un grupo.");
         var opciones = new OpcionesMockupCamiseta();
         Exigir(opciones.Tipo == "clasico" && opciones.Corte == "varon" && opciones.Cuello == "redondo", "La vista genérica debe usar clásico varón redondo.");
+    }
+
+    private static void NormalizacionTexto()
+    {
+        Exigir(TextoNormalizado.Codigo("  Talla Camiseta ") == "talla_camiseta", "Los espacios se convierten en un solo guion bajo.");
+        Exigir(TextoNormalizado.Codigo("Diseño") == "diseno", "Las tildes y la ñ se eliminan.");
+        Exigir(TextoNormalizado.Codigo("--Manga  Larga--") == "manga_larga", "Los separadores repetidos y de los extremos se eliminan.");
+        Exigir(TextoNormalizado.Codigo("   ") == string.Empty, "Un texto vacío queda vacío.");
+        Exigir(AnalizadorMasterCorel.NormalizarCodigo("Número") == TextoNormalizado.Codigo("Número"), "El catálogo y el Excel usan la misma regla.");
     }
 
     private static void CantidadesExcel()

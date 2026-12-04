@@ -12,6 +12,7 @@
     <FileAlignment>512</FileAlignment>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Deterministic>true</Deterministic>
+    <LangVersion>7.3</LangVersion>
     <NuGetPackageImportStamp>
     </NuGetPackageImportStamp>
   </PropertyGroup>
@@ -183,6 +184,8 @@
     <Compile Include="Servicios\AdaptadorRibMockup.cs" />
     <Compile Include="Servicios\EscaladorPowerClip.cs" />
     <Compile Include="Servicios\RegistroDiagnostico.cs" />
+    <Compile Include="Servicios\NombresCorel.cs" />
+    <Compile Include="Servicios\TextoNormalizado.cs" />
     <Compile Include="frmPrincipal.Escalar.cs">
       <DependentUpon>frmPrincipal.cs</DependentUpon>
       <SubType>Form</SubType>

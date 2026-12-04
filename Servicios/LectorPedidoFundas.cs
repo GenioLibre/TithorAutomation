@@ -28,7 +28,9 @@ namespace TithorAutomation.Servicios
                 RutaExcel = Path.GetFullPath(rutaExcel)
                 };
 
-            using (XLWorkbook libro = new XLWorkbook(rutaExcel))
+            // FileShare.ReadWrite permite leer el pedido aunque esté abierto en Excel.
+            using (FileStream flujo = new FileStream(rutaExcel, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (XLWorkbook libro = new XLWorkbook(flujo))
                 {
                 IXLWorksheet hoja = BuscarHojaPedido(libro);
 
@@ -241,33 +243,7 @@ namespace TithorAutomation.Servicios
 
         private string NormalizarNombreCampo(string texto)
             {
-            if (string.IsNullOrWhiteSpace(texto))
-                return string.Empty;
-
-            string normalizado = texto.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
-            StringBuilder resultado = new StringBuilder();
-            bool ultimoSeparador = false;
-
-            foreach (char caracter in normalizado)
-                {
-                UnicodeCategory categoria = CharUnicodeInfo.GetUnicodeCategory(caracter);
-
-                if (categoria == UnicodeCategory.NonSpacingMark)
-                    continue;
-
-                if (char.IsLetterOrDigit(caracter))
-                    {
-                    resultado.Append(caracter);
-                    ultimoSeparador = false;
-                    }
-                else if (!ultimoSeparador && resultado.Length > 0)
-                    {
-                    resultado.Append('_');
-                    ultimoSeparador = true;
-                    }
-                }
-
-            string campo = resultado.ToString().Trim('_');
+            string campo = TextoNormalizado.Codigo(texto);
             if (campo == "nombres") return "nombre";
             if (campo == "numeros") return "numero";
             return campo;

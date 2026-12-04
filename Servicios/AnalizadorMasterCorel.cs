@@ -344,37 +344,7 @@ namespace TithorAutomation.Servicios
             }
         public static string NormalizarCodigo(string texto)
             {
-            if (string.IsNullOrWhiteSpace(texto))
-                return string.Empty;
-
-            string normalizado =
-                texto.Trim()
-                     .ToLowerInvariant()
-                     .Normalize(NormalizationForm.FormD);
-
-            StringBuilder resultado = new StringBuilder();
-            bool ultimoFueSeparador = false;
-
-            foreach (char caracter in normalizado)
-                {
-                UnicodeCategory categoria = CharUnicodeInfo.GetUnicodeCategory(caracter);
-
-                if (categoria == UnicodeCategory.NonSpacingMark)
-                    continue;
-
-                if (char.IsLetterOrDigit(caracter))
-                    {
-                    resultado.Append(caracter);
-                    ultimoFueSeparador = false;
-                    }
-                else if (!ultimoFueSeparador && resultado.Length > 0)
-                    {
-                    resultado.Append('_');
-                    ultimoFueSeparador = true;
-                    }
-                }
-
-            return resultado.ToString().Trim('_');
+            return TextoNormalizado.Codigo(texto);
             }
         private string CrearCodigoTemporal(int pagina, string capa, int indice)
             {

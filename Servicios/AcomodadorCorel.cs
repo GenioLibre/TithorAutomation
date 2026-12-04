@@ -9,7 +9,7 @@ namespace TithorAutomation.Servicios
     {
     public class AcomodadorCorel
         {
-        private const string NombreCapaProduccion = "TITHOR_PRODUCCION";
+        private const string NombreCapaProduccion = NombresCorel.CapaProduccion;
 
         public ResultadoAcomodo Analizar(Application corel, Document documento, double anchoMaterialMm, double separacionMm, bool permitirRotacion)
             {

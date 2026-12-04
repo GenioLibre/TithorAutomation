@@ -119,7 +119,7 @@ namespace TithorAutomation.Servicios
                 {
                     Layer capa = pagina.Layers[l];
                     // El copiador crea esta capa. Se excluyen masters y diseños de otras capas.
-                    if (!string.Equals(capa.Name, "TITHOR_PRODUCCION", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!string.Equals(capa.Name, NombresCorel.CapaProduccion, StringComparison.OrdinalIgnoreCase)) continue;
                     Recorrer(capa.Shapes, resultado, p, !capa.Editable || !capa.Visible);
                 }
             }
@@ -194,7 +194,7 @@ namespace TithorAutomation.Servicios
                 {
                     Layer capa = pagina.Layers[l];
 
-                    if (!string.Equals(capa.Name, "TITHOR_PRODUCCION", StringComparison.OrdinalIgnoreCase))
+                    if (!string.Equals(capa.Name, NombresCorel.CapaProduccion, StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     for (int i = 1; i <= capa.Shapes.Count; i++)

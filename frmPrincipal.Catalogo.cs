@@ -700,6 +700,10 @@ namespace TithorAutomation
                 return;
                 }
 
+            // El monitor consulta Corel cada segundo; no debe entrar durante el análisis.
+            bool temporizadorActivo = tmrConexionCorel.Enabled;
+            tmrConexionCorel.Stop();
+
             try
                 {
                 btnAnalizarMaster.Enabled = false;
@@ -778,6 +782,8 @@ namespace TithorAutomation
                 }
             finally
                 {
+                if (temporizadorActivo) tmrConexionCorel.Start();
+
                 btnAnalizarMaster.Enabled =
                     archivoMasterActual != null &&
                     File.Exists(
