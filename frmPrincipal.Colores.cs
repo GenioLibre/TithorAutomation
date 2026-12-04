@@ -1134,6 +1134,11 @@ namespace TithorAutomation
             VGCore.Document documento = null;
 
             bool grupoDeshacerIniciado = false;
+            bool huboCambios = false;
+            bool completado = false;
+            bool estadoCorelCapturado = false;
+            bool eventosOriginales = true;
+            bool optimizacionOriginal = false;
             int coloresModificados = 0;
             int erroresColor = 0;
             int transparenciasEliminadas = 0;
@@ -1156,11 +1161,31 @@ namespace TithorAutomation
 
                 documento = corel.ActiveDocument;
 
+                // Las referencias de color pertenecen al documento analizado.
+                // Aplicar en otro documento dejaría el grupo de deshacer en el lugar equivocado.
+                if (documentoAnalisisColor == null ||
+                    !documento.Equals(documentoAnalisisColor))
+                    {
+                    MessageBox.Show(this,
+                        "El documento activo no es el que se analizó.\n\n" +
+                        "Vuelva al documento analizado o analice la selección del documento actual.",
+                        "Tithor Automation",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning
+                    );
+
+                    return;
+                    }
+
                 lblEstadoProceso.Text =
                     "Aplicando cambios...";
 
                 prgProceso.Style =
                     ProgressBarStyle.Marquee;
+
+                eventosOriginales = corel.EventsEnabled;
+                optimizacionOriginal = corel.Optimization;
+                estadoCorelCapturado = true;
 
                 documento.BeginCommandGroup(
                     "Tithor - Pantonear CMYK"
@@ -1170,6 +1195,9 @@ namespace TithorAutomation
 
                 corel.EventsEnabled = false;
                 corel.Optimization = true;
+
+                // Actualizar la tabla solo si todo se aplica; ante un fallo se deshace.
+                var filasAplicadas = new List<Tuple<DataGridViewRow, ColorDetectado, int[]>>();
 
                 foreach (DataGridViewRow fila
                          in dgvColores.Rows)
@@ -1204,6 +1232,7 @@ namespace TithorAutomation
                         {
                         try
                             {
+                            huboCambios = true;
                             referencia.CMYKAssign(
                                 c,
                                 m,
@@ -1219,14 +1248,7 @@ namespace TithorAutomation
                             }
                         }
 
-                    ActualizarFilaDespuesDeAplicar(
-                        fila,
-                        colorDetectado,
-                        c,
-                        m,
-                        y,
-                        k
-                    );
+                    filasAplicadas.Add(Tuple.Create(fila, colorDetectado, new[] { c, m, y, k }));
                     }
 
                 if (chkEliminarTransparencias.Checked)
@@ -1236,6 +1258,7 @@ namespace TithorAutomation
                         {
                         try
                             {
+                            huboCambios = true;
                             objeto.Transparency
                                 .ApplyNoTransparency();
 
@@ -1249,18 +1272,54 @@ namespace TithorAutomation
                         }
                     }
 
+                documento.EndCommandGroup();
+                grupoDeshacerIniciado = false;
+
+                foreach (var aplicada in filasAplicadas)
+                    {
+                    int[] v = aplicada.Item3;
+                    ActualizarFilaDespuesDeAplicar(aplicada.Item1, aplicada.Item2, v[0], v[1], v[2], v[3]);
+                    }
+
+                completado = true;
+
                 lblEstadoProceso.Text =
                     "Cambios aplicados correctamente";
                 }
             catch (Exception ex)
                 {
+                string reversion = string.Empty;
+
+                try
+                    {
+                    if (grupoDeshacerIniciado)
+                        {
+                        documento.EndCommandGroup();
+                        grupoDeshacerIniciado = false;
+                        }
+
+                    if (huboCambios)
+                        {
+                        documento.Undo();
+                        reversion = "\n\nSe deshicieron los cambios de este intento.";
+                        }
+                    }
+                catch (Exception errorReversion)
+                    {
+                    reversion =
+                        "\n\nNo se pudo confirmar la reversión: " + errorReversion.Message +
+                        "\nRevise el documento antes de guardar y vuelva a analizar la selección.";
+                    // La tabla ya no refleja con certeza el documento.
+                    ReiniciarAnalisis();
+                    }
+
                 lblEstadoProceso.Text =
                     "Error al aplicar los cambios";
 
                 MessageBox.Show(this, 
                     $"Tipo: {ex.GetType().FullName}\n" +
                     $"Código: 0x{ex.HResult:X8}\n\n" +
-                    ex.Message,
+                    ex.Message + reversion,
                     "Error al aplicar",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
@@ -1268,18 +1327,6 @@ namespace TithorAutomation
                 }
             finally
                 {
-                if (corel != null)
-                    {
-                    try
-                        {
-                        corel.EventsEnabled = true;
-                        corel.Optimization = false;
-                        }
-                    catch
-                        {
-                        }
-                    }
-
                 if (grupoDeshacerIniciado &&
                     documento != null)
                     {
@@ -1290,6 +1337,13 @@ namespace TithorAutomation
                     catch
                         {
                         }
+                    }
+
+                if (estadoCorelCapturado)
+                    {
+                    // Devolver a Corel el estado que tenía antes de esta operación.
+                    try { corel.Optimization = optimizacionOriginal; } catch { }
+                    try { corel.EventsEnabled = eventosOriginales; } catch { }
                     }
 
                 if (corel != null)
@@ -1315,6 +1369,9 @@ namespace TithorAutomation
                 Activate();
                 BringToFront();
                 }
+
+            if (!completado)
+                return;
 
             MessageBox.Show(this, 
                 "Proceso terminado.\n\n" +
