@@ -31,3 +31,7 @@ El factor de cobertura es `max(anchoMolde / anchoOriginal, altoMolde / altoOrigi
 - El fallo de una inserción debe revertir también las anteriores; comprobarlo con un documento de prueba.
 
 Las pruebas automatizadas no sustituyen estas comprobaciones de integración con CorelDRAW. Consulte [ejecución y resultados de pruebas](../tests/README.md).
+
+## Franja inferior en camisetas
+
+En los pedidos de camisetas (incluidos sus shorts) el diseño se apoya 2 cm por encima de la base de cada PowerClip. Ese espacio se rellena con un rectángulo sin borde (`TITHOR_DISENO_FRANJA_<pieza>`) del color del objeto que queda justo encima: color plano tal cual; en un degradado, el color de su extremo inferior. Si no hay un objeto con relleno en ese punto, Escalar se detiene y deshace el intento. Las fundas no cambian.

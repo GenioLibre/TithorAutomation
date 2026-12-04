@@ -23,6 +23,8 @@ namespace TithorAutomation.Servicios
         public string NombreVariable { get; set; }
         public string NumeroVariable { get; set; }
         public bool AlinearBase { get; set; }
+        // Camisetas: el diseño se apoya 2 cm sobre la base y una franja de color rellena ese espacio.
+        public bool ElevarBase { get; set; }
     }
 
     public sealed class EscaladorPowerClip
@@ -273,7 +275,9 @@ namespace TithorAutomation.Servicios
                 NumeroVariable = solicitud.ObtenerCampo("numero"),
                 // Aplicar a todas las piezas de cualquier tipo de short,
                 // incluidas falda y pretina, sin depender del nombre de la pieza.
-                AlinearBase = string.Equals(solicitud.Pieza, "Short", StringComparison.OrdinalIgnoreCase)
+                AlinearBase = string.Equals(solicitud.Pieza, "Short", StringComparison.OrdinalIgnoreCase),
+                // Solo camisetas (incluye sus shorts); las fundas no cambian.
+                ElevarBase = (solicitud.CodigoProducto ?? string.Empty).IndexOf("CAMISETA", StringComparison.OrdinalIgnoreCase) >= 0
             };
 
             if (grupo == null)
@@ -585,6 +589,90 @@ namespace TithorAutomation.Servicios
             }
         }
 
+        private const double AltoFranjaBaseMm = 20.0;
+        private const double MargenFranjaMm = 1.0;
+
+        // Rectángulo sin borde que extiende hacia abajo el color del diseño que queda justo encima.
+        // Se nombra TITHOR_DISENO_ para que "Reemplazar contenido" lo elimine junto con el diseño.
+        private void CrearFranjaInferior(Shape contenedor, Shape copia, string pieza, double franja, double margen)
+            {
+            double baseY = contenedor.CenterY - contenedor.SizeHeight / 2.0;
+            double ancho = contenedor.SizeWidth;
+            Color color = BuscarColorEncima(copia, contenedor.CenterX, baseY + franja + margen);
+
+            if (color == null)
+                throw new InvalidOperationException("No se encontró un objeto con color plano o degradado justo encima de la franja de " + AltoFranjaBaseMm + " mm.");
+
+            // El margen cubre el borde del molde y queda oculto bajo el diseño.
+            Shape rectangulo = contenedor.Layer.CreateRectangle2(
+                contenedor.CenterX - ancho / 2.0 - margen,
+                baseY - margen,
+                ancho + 2.0 * margen,
+                franja + 2.0 * margen);
+            rectangulo.Outline.SetNoOutline();
+            rectangulo.Fill.ApplyUniformFill(color);
+            rectangulo.Name = "TITHOR_DISENO_FRANJA_" + (pieza ?? string.Empty).Replace(' ', '_');
+
+            double centroX = rectangulo.CenterX;
+            double centroY = rectangulo.CenterY;
+            rectangulo.AddToPowerClip(contenedor, cdrTriState.cdrFalse);
+            rectangulo.CenterX = centroX;
+            rectangulo.CenterY = centroY;
+            rectangulo.OrderToBack();
+            }
+
+        // Busca, de arriba hacia abajo en el orden de apilado, el primer objeto con relleno en el punto dado.
+        private Color BuscarColorEncima(Shape objeto, double x, double y)
+            {
+            if (objeto == null) return null;
+
+            if (objeto.PowerClip != null)
+                {
+                if (objeto.IsOnShape(x, y) == cdrPositionOfPointOverShape.cdrOutsideShape) return null;
+                Shapes contenido = objeto.PowerClip.Shapes;
+                for (int i = 1; i <= contenido.Count; i++)
+                    {
+                    Color encontrado = BuscarColorEncima(contenido[i], x, y);
+                    if (encontrado != null) return encontrado;
+                    }
+                return ColorDeRelleno(objeto);
+                }
+
+            if (objeto.Type == cdrShapeType.cdrGroupShape)
+                {
+                for (int i = 1; i <= objeto.Shapes.Count; i++)
+                    {
+                    Color encontrado = BuscarColorEncima(objeto.Shapes[i], x, y);
+                    if (encontrado != null) return encontrado;
+                    }
+                return null;
+                }
+
+            // Nombre y número no definen el color de fondo.
+            if (objeto.Type == cdrShapeType.cdrTextShape) return null;
+
+            return objeto.IsOnShape(x, y) == cdrPositionOfPointOverShape.cdrOutsideShape ? null : ColorDeRelleno(objeto);
+            }
+
+        private static Color ColorDeRelleno(Shape objeto)
+            {
+            Fill relleno;
+            try { relleno = objeto.Fill; }
+            catch (COMException) { return null; }
+
+            if (relleno.Type == cdrFillType.cdrUniformFill)
+                return relleno.UniformColor;
+
+            if (relleno.Type == cdrFillType.cdrFountainFill)
+                {
+                // Usar el extremo del degradado que queda más abajo.
+                FountainFill degradado = relleno.Fountain;
+                return degradado.StartY <= degradado.EndY ? degradado.StartColor : degradado.EndColor;
+                }
+
+            return null;
+            }
+
         private Shape CrearCopiaDiseno(Shape diseno, Action registrarCambio)
             {
             if (diseno.PowerClip == null)
@@ -644,6 +732,10 @@ namespace TithorAutomation.Servicios
                     optimizacionActivada = true;
                     }
 
+                VGCore.Application aplicacion = corelApp ?? documento.Application;
+                double franjaBase = aplicacion.ConvertUnits(AltoFranjaBaseMm, cdrUnit.cdrMillimeter, documento.Unit);
+                double margenFranja = aplicacion.ConvertUnits(MargenFranjaMm, cdrUnit.cdrMillimeter, documento.Unit);
+
                 documento.BeginCommandGroup("Tithor - Escalar diseños en PowerClip");
                 abierto = true;
 
@@ -661,14 +753,20 @@ namespace TithorAutomation.Servicios
                         double anchoContenedor = contenedor.SizeWidth;
                         double altoContenedor = contenedor.SizeHeight;
                         double centroX = contenedor.CenterX;
+                        double franja = destino.ElevarBase ? franjaBase : 0.0;
+                        bool alinearBase = destino.AlinearBase || destino.ElevarBase;
+                        double altoUtil = altoContenedor - franja;
+                        if (!Positivo(altoUtil))
+                            throw new InvalidOperationException("El molde mide menos de " + AltoFranjaBaseMm + " mm de alto y no admite la franja inferior.");
+                        // Con franja, el borde de apoyo sube 2 cm desde la base del PowerClip.
                         double bordeContenedorY = contenedor.CenterY +
-                            (destino.AlinearBase ? -altoContenedor / 2.0 : altoContenedor / 2.0);
+                            (alinearBase ? -altoContenedor / 2.0 + franja : altoContenedor / 2.0);
                         double bordeDisenoY = centroDisenoY +
-                            (destino.AlinearBase ? -altoDiseno / 2.0 : altoDiseno / 2.0);
+                            (alinearBase ? -altoDiseno / 2.0 : altoDiseno / 2.0);
                         double anchoFinal;
                         double altoFinal;
 
-                        CalcularTamanoCobertura(anchoDiseno, altoDiseno, anchoContenedor, altoContenedor, out anchoFinal, out altoFinal);
+                        CalcularTamanoCobertura(anchoDiseno, altoDiseno, anchoContenedor, altoUtil, out anchoFinal, out altoFinal);
 
                         contexto += "; marco origen=" + anchoDiseno + "x" + altoDiseno + "; marco destino=" + anchoContenedor + "x" + altoContenedor;
                         etapa = "Duplicando y extrayendo la plantilla";
@@ -680,7 +778,7 @@ namespace TithorAutomation.Servicios
                         double factorEscala = anchoFinal / anchoDiseno;
                         double centroFinalX = centroX;
                         double centroFinalY = bordeContenedorY +
-                            (destino.AlinearBase ? altoFinal / 2.0 : -altoFinal / 2.0);
+                            (alinearBase ? altoFinal / 2.0 : -altoFinal / 2.0);
                         if (disenoEsPowerClip)
                             {
                             centroFinalX += (copia.CenterX - centroDisenoX) * factorEscala;
@@ -717,6 +815,12 @@ namespace TithorAutomation.Servicios
                         copia.CenterY = centroFinalY;
                         copia.Name = "TITHOR_DISENO_" + destino.Pieza.Replace(' ', '_');
                         copia.OrderToBack();
+
+                        if (franja > 0)
+                            {
+                            etapa = "Creando la franja inferior de " + AltoFranjaBaseMm + " mm";
+                            CrearFranjaInferior(contenedor, copia, destino.Pieza, franja, margenFranja);
+                            }
                         int procesados = indiceDestino + 1;
 
                         if (procesados % 5 == 0 || procesados == destinos.Count)
