@@ -15,6 +15,8 @@ namespace TithorAutomation.Modelos
         public double AnchoMaterial { get; set; }
         public double Separacion { get; set; }
         public double AltoEstimado { get; set; }
+        // "forma real" cuando gana el anidado por contorno; "rectángulos" en otro caso.
+        public string MetodoAcomodo { get; set; }
 
         public int TotalPiezas
             {

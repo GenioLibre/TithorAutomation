@@ -230,8 +230,91 @@ namespace TithorAutomation.Servicios
                 Rotada = false,
 
                 Forma = objeto,
-                GrupoOrigen = grupoOrigen
+                GrupoOrigen = grupoOrigen,
+                Contorno = procesable ? LeerContorno(corel, documento, objeto) : null
                 };
+            }
+
+        private const int MuestrasPorSegmento = 6;
+
+        // Lee el contorno visible de la pieza en mm. Ante cualquier fallo devuelve null y se usa el recuadro.
+        private static List<PuntoMm[]> LeerContorno(Application corel, Document documento, Shape objeto)
+            {
+            try
+                {
+                double factor = corel.ConvertUnits(1.0, documento.Unit, cdrUnit.cdrMillimeter);
+                var contornos = new List<PuntoMm[]>();
+                RecogerContornos(objeto, contornos, objeto.LeftX, objeto.TopY, factor);
+                return contornos.Count > 0 ? contornos : null;
+                }
+            catch (Exception)
+                {
+                return null;
+                }
+            }
+
+        private static void RecogerContornos(Shape objeto, List<PuntoMm[]> salida, double izquierda, double superior, double factor)
+            {
+            // Un PowerClip se representa por su marco: el contenido queda recortado dentro.
+            if (objeto.PowerClip == null && objeto.Type == cdrShapeType.cdrGroupShape)
+                {
+                for (int i = 1; i <= objeto.Shapes.Count; i++)
+                    RecogerContornos(objeto.Shapes[i], salida, izquierda, superior, factor);
+                return;
+                }
+
+            try
+                {
+                Curve curva = objeto.DisplayCurve;
+                if (curva != null && curva.Segments.Count > 0)
+                    {
+                    AgregarCurva(curva, salida, izquierda, superior, factor);
+                    return;
+                    }
+                }
+            catch (Exception)
+                {
+                }
+
+            // Sin curva legible: usar el recuadro de este objeto.
+            double x0 = (objeto.LeftX - izquierda) * factor;
+            double x1 = (objeto.RightX - izquierda) * factor;
+            double y0 = (superior - objeto.TopY) * factor;
+            double y1 = (superior - objeto.BottomY) * factor;
+            salida.Add(new[] { new PuntoMm(x0, y0), new PuntoMm(x1, y0), new PuntoMm(x1, y1), new PuntoMm(x0, y1) });
+            }
+
+        private static void AgregarCurva(Curve curva, List<PuntoMm[]> salida, double izquierda, double superior, double factor)
+            {
+            var actual = new List<PuntoMm>();
+            double finX = 0, finY = 0;
+            double tolerancia = 0.01 / factor;
+
+            for (int i = 1; i <= curva.Segments.Count; i++)
+                {
+                Segment segmento = curva.Segments[i];
+                VGCore.Point inicio = segmento.GetPointAt(0, cdrSegmentOffsetType.cdrParamSegmentOffset);
+
+                // Un salto entre segmentos indica otro subtrayecto de la misma curva.
+                if (actual.Count > 0 && (Math.Abs(inicio.x - finX) > tolerancia || Math.Abs(inicio.y - finY) > tolerancia))
+                    {
+                    if (actual.Count >= 3) salida.Add(actual.ToArray());
+                    actual = new List<PuntoMm>();
+                    }
+
+                if (actual.Count == 0)
+                    actual.Add(new PuntoMm((inicio.x - izquierda) * factor, (superior - inicio.y) * factor));
+
+                for (int s = 1; s <= MuestrasPorSegmento; s++)
+                    {
+                    VGCore.Point punto = segmento.GetPointAt((double)s / MuestrasPorSegmento, cdrSegmentOffsetType.cdrParamSegmentOffset);
+                    actual.Add(new PuntoMm((punto.x - izquierda) * factor, (superior - punto.y) * factor));
+                    finX = punto.x;
+                    finY = punto.y;
+                    }
+                }
+
+            if (actual.Count >= 3) salida.Add(actual.ToArray());
             }
 
         private static double ConvertirAMilimetros(Application corel, Document documento, double medida)
@@ -569,6 +652,17 @@ namespace TithorAutomation.Servicios
                     }
                 }
 
+            // Anidado por forma real: se usa solo si gasta menos rollo que el acomodo por rectángulos.
+            ResultadoAnidado anidado = null;
+            try
+                {
+                anidado = AnidarPorForma(piezas, resultado, permitirRotacion);
+                }
+            catch (Exception)
+                {
+                anidado = null;
+                }
+
             foreach (PiezaAcomodable pieza in resultado.Piezas)
                 {
                 pieza.Rotada = false;
@@ -577,6 +671,28 @@ namespace TithorAutomation.Servicios
                 pieza.XDestino = 0;
                 pieza.YDestino = 0;
                 }
+
+            if (anidado != null && anidado.Colocaciones.Count == piezas.Count &&
+                anidado.AltoTotal < mejorDistribucion.AltoTotal - 0.5)
+                {
+                foreach (KeyValuePair<PiezaAnidar, ColocacionAnidada> elemento in anidado.Colocaciones)
+                    {
+                    PiezaAcomodable pieza = (PiezaAcomodable)elemento.Key.Etiqueta;
+                    ColocacionAnidada colocacion = elemento.Value;
+
+                    pieza.Rotada = colocacion.Rotada;
+                    pieza.AnchoAcomodado = colocacion.Ancho;
+                    pieza.AltoAcomodado = colocacion.Alto;
+                    pieza.XDestino = colocacion.X + (colocacion.Ancho / 2.0);
+                    pieza.YDestino = colocacion.Y + (colocacion.Alto / 2.0);
+                    }
+
+                resultado.AltoEstimado = anidado.AltoTotal;
+                resultado.MetodoAcomodo = "forma real";
+                return;
+                }
+
+            resultado.MetodoAcomodo = "rectángulos";
 
             foreach (KeyValuePair<PiezaAcomodable, PosicionCalculada> elemento in mejorDistribucion.Posiciones)
                 {
@@ -592,6 +708,24 @@ namespace TithorAutomation.Servicios
 
             resultado.AltoEstimado = mejorDistribucion.AltoTotal;
             }
+        private static ResultadoAnidado AnidarPorForma(List<PiezaAcomodable> piezas, ResultadoAcomodo resultado, bool permitirRotacion)
+            {
+            var lista = new List<PiezaAnidar>();
+            foreach (PiezaAcomodable pieza in piezas)
+                {
+                lista.Add(new PiezaAnidar
+                    {
+                    Orden = pieza.Orden,
+                    Ancho = pieza.AnchoOriginal,
+                    Alto = pieza.AltoOriginal,
+                    Contornos = pieza.Contorno,
+                    Etiqueta = pieza
+                    });
+                }
+
+            return AnidadorFormas.Anidar(lista, resultado.AnchoMaterial, resultado.Separacion, permitirRotacion);
+            }
+
         private static DistribucionCalculada CalcularDistribucion(List<PiezaAcomodable> piezas, HashSet<PiezaAcomodable> piezasRotadas, double anchoMaterial, double separacion)
             {
             DistribucionCalculada porFilas = CalcularDistribucionPorFilas(piezas, piezasRotadas, anchoMaterial, separacion);

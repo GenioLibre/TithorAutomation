@@ -26,6 +26,9 @@ namespace TithorAutomation.Modelos
         public bool Procesable { get; set; }
         public bool Rotada { get; set; }
 
+        // Contorno real en mm (relativo a la esquina superior izquierda). Null: se usa el recuadro.
+        public System.Collections.Generic.List<TithorAutomation.Servicios.PuntoMm[]> Contorno { get; set; }
+
         public Shape Forma { get; set; }
         public Shape GrupoOrigen { get; set; }
         }
