@@ -489,83 +489,17 @@ namespace TithorAutomation.Servicios
                 return;
                 }
 
-            List<PiezaAcomodable> piezas = resultado.Piezas.Where(x => x.Procesable).ToList();
-            HashSet<PiezaAcomodable> piezasRotadas = new HashSet<PiezaAcomodable>();
+            double anchoMaterial = resultado.AnchoMaterial;
 
-            foreach (PiezaAcomodable pieza in piezas)
+            foreach (PiezaAcomodable pieza in resultado.Piezas.Where(x => x.Procesable))
                 {
-                pieza.Rotada = false;
+                bool entraNormal = pieza.AnchoOriginal <= anchoMaterial;
+                bool entraRotada = permitirRotacion && pieza.AltoOriginal <= anchoMaterial;
 
-                bool entraNormal = pieza.AnchoOriginal <= resultado.AnchoMaterial;
-                bool entraRotada = permitirRotacion && pieza.AltoOriginal <= resultado.AnchoMaterial;
-
-                if (!entraNormal && entraRotada)
-                    {
-                    piezasRotadas.Add(pieza);
-                    }
-                else if (!entraNormal)
+                if (!entraNormal && !entraRotada)
                     {
                     pieza.Procesable = false;
                     pieza.Estado = "No cabe en el ancho";
-                    }
-                }
-
-            piezas = resultado.Piezas.Where(x => x.Procesable).ToList();
-
-            DistribucionCalculada mejorDistribucion = CalcularDistribucion(piezas, piezasRotadas, resultado.AnchoMaterial, resultado.Separacion);
-
-            if (mejorDistribucion == null)
-                {
-                resultado.AltoEstimado = 0;
-                return;
-                }
-
-            if (permitirRotacion)
-                {
-                bool huboMejora = true;
-
-                while (huboMejora)
-                    {
-                    huboMejora = false;
-
-                    PiezaAcomodable mejorPiezaParaRotar = null;
-                    DistribucionCalculada distribucionMejorada = mejorDistribucion;
-
-                    foreach (PiezaAcomodable pieza in piezas)
-                        {
-                        if (piezasRotadas.Contains(pieza))
-                            {
-                            continue;
-                            }
-
-                        if (pieza.AltoOriginal > resultado.AnchoMaterial)
-                            {
-                            continue;
-                            }
-
-                        HashSet<PiezaAcomodable> pruebaRotadas = new HashSet<PiezaAcomodable>(piezasRotadas);
-                        pruebaRotadas.Add(pieza);
-
-                        DistribucionCalculada distribucionPrueba = CalcularDistribucion(piezas, pruebaRotadas, resultado.AnchoMaterial, resultado.Separacion);
-
-                        if (distribucionPrueba == null)
-                            {
-                            continue;
-                            }
-
-                        if (distribucionPrueba.AltoTotal < distribucionMejorada.AltoTotal - 0.1)
-                            {
-                            mejorPiezaParaRotar = pieza;
-                            distribucionMejorada = distribucionPrueba;
-                            }
-                        }
-
-                    if (mejorPiezaParaRotar != null)
-                        {
-                        piezasRotadas.Add(mejorPiezaParaRotar);
-                        mejorDistribucion = distribucionMejorada;
-                        huboMejora = true;
-                        }
                     }
                 }
 
@@ -578,67 +512,104 @@ namespace TithorAutomation.Servicios
                 pieza.YDestino = 0;
                 }
 
-            foreach (KeyValuePair<PiezaAcomodable, PosicionCalculada> elemento in mejorDistribucion.Posiciones)
+            List<PiezaAcomodable> piezas = resultado.Piezas.Where(x => x.Procesable).ToList();
+
+            if (piezas.Count == 0)
+                {
+                resultado.AltoEstimado = 0;
+                return;
+                }
+
+            // Acomodo por filas como referencia: solo gira las piezas que no entran sin girar.
+            HashSet<PiezaAcomodable> obligadas = new HashSet<PiezaAcomodable>(piezas.Where(x => x.AnchoOriginal > anchoMaterial));
+            DistribucionCalculada mejor = CalcularDistribucionPorFilas(piezas, obligadas, anchoMaterial, resultado.Separacion);
+
+            // MaxRects abajo-izquierda con varios órdenes; el giro (solo 90°) se decide al colocar cada pieza.
+            List<List<PiezaAcomodable>> ordenes = new List<List<PiezaAcomodable>>
+                {
+                piezas.OrderByDescending(x => x.AnchoOriginal * x.AltoOriginal).ThenBy(x => x.Orden).ToList(),
+                piezas.OrderByDescending(x => Math.Max(x.AnchoOriginal, x.AltoOriginal)).ThenBy(x => x.Orden).ToList(),
+                piezas.OrderByDescending(x => x.AltoOriginal).ThenBy(x => x.Orden).ToList(),
+                piezas.OrderByDescending(x => x.AnchoOriginal).ThenBy(x => x.Orden).ToList(),
+                piezas.OrderByDescending(x => x.AnchoOriginal + x.AltoOriginal).ThenBy(x => x.Orden).ToList(),
+                piezas.OrderBy(x => x.Orden).ToList()
+                };
+
+            foreach (List<PiezaAcomodable> orden in ordenes)
+                {
+                DistribucionCalculada prueba = CalcularDistribucionAbajoIzquierda(orden, anchoMaterial, resultado.Separacion, permitirRotacion);
+
+                if (prueba != null && (mejor == null || prueba.AltoTotal < mejor.AltoTotal - 0.001))
+                    {
+                    mejor = prueba;
+                    }
+                }
+
+            if (mejor == null)
+                {
+                resultado.AltoEstimado = 0;
+                return;
+                }
+
+            foreach (KeyValuePair<PiezaAcomodable, PosicionCalculada> elemento in mejor.Posiciones)
                 {
                 PiezaAcomodable pieza = elemento.Key;
                 PosicionCalculada posicion = elemento.Value;
 
-                pieza.Rotada = piezasRotadas.Contains(pieza);
+                pieza.Rotada = posicion.Rotada;
                 pieza.AnchoAcomodado = posicion.Ancho;
                 pieza.AltoAcomodado = posicion.Alto;
                 pieza.XDestino = posicion.X;
                 pieza.YDestino = posicion.Y;
                 }
 
-            resultado.AltoEstimado = mejorDistribucion.AltoTotal;
-            }
-        private static DistribucionCalculada CalcularDistribucion(List<PiezaAcomodable> piezas, HashSet<PiezaAcomodable> piezasRotadas, double anchoMaterial, double separacion)
-            {
-            DistribucionCalculada porFilas = CalcularDistribucionPorFilas(piezas, piezasRotadas, anchoMaterial, separacion);
-            DistribucionCalculada maxRects = CalcularDistribucionMaxRects(piezas, piezasRotadas, anchoMaterial, separacion);
-
-            if (maxRects == null)
-                {
-                return porFilas;
-                }
-
-            if (porFilas == null || maxRects.AltoTotal < porFilas.AltoTotal - 0.001)
-                {
-                return maxRects;
-                }
-
-            return porFilas;
+            resultado.AltoEstimado = mejor.AltoTotal;
             }
 
-        private static DistribucionCalculada CalcularDistribucionMaxRects(List<PiezaAcomodable> piezas, HashSet<PiezaAcomodable> piezasRotadas, double anchoMaterial, double separacion)
+        // MaxRects con regla abajo-izquierda: cada pieza va donde su borde inferior queda más cerca
+        // del inicio del rollo y, a igualdad, más a la izquierda. Prueba 0° y, si se permite, 90°.
+        private static DistribucionCalculada CalcularDistribucionAbajoIzquierda(List<PiezaAcomodable> orden, double anchoMaterial, double separacion, bool permitirRotacion)
             {
             const double tolerancia = 0.001;
 
-            if (piezas == null || piezas.Count == 0)
+            if (orden == null || orden.Count == 0)
                 {
                 return new DistribucionCalculada();
                 }
 
             double anchoContenedor = anchoMaterial + separacion;
-            double altoContenedor = piezas.Sum(x => ObtenerAltoAcomodado(x, piezasRotadas) + separacion);
+            double altoContenedor = orden.Sum(x => Math.Max(x.AnchoOriginal, x.AltoOriginal) + separacion);
             List<RectanguloLibre> libres = new List<RectanguloLibre>
                 {
                 new RectanguloLibre(0, 0, anchoContenedor, altoContenedor)
                 };
-            List<PiezaAcomodable> pendientes = piezas.OrderBy(x => x.Orden).ToList();
             DistribucionCalculada distribucion = new DistribucionCalculada();
+            double altoTotal = 0;
 
-            while (pendientes.Count > 0)
+            foreach (PiezaAcomodable pieza in orden)
                 {
-                PiezaAcomodable mejorPieza = null;
                 RectanguloLibre mejorPosicion = null;
-                double mejorLadoCorto = double.MaxValue;
-                double mejorLadoLargo = double.MaxValue;
+                bool mejorRotada = false;
+                double mejorInferior = double.MaxValue;
+                double mejorX = double.MaxValue;
 
-                foreach (PiezaAcomodable pieza in pendientes)
+                for (int giro = 0; giro < 2; giro++)
                     {
-                    double anchoReal = ObtenerAnchoAcomodado(pieza, piezasRotadas);
-                    double altoReal = ObtenerAltoAcomodado(pieza, piezasRotadas);
+                    bool rotada = giro == 1;
+
+                    if (rotada && !permitirRotacion)
+                        {
+                        continue;
+                        }
+
+                    double anchoReal = rotada ? pieza.AltoOriginal : pieza.AnchoOriginal;
+                    double altoReal = rotada ? pieza.AnchoOriginal : pieza.AltoOriginal;
+
+                    if (anchoReal > anchoMaterial + tolerancia)
+                        {
+                        continue;
+                        }
+
                     double anchoReservado = anchoReal + separacion;
                     double altoReservado = altoReal + separacion;
 
@@ -649,45 +620,46 @@ namespace TithorAutomation.Servicios
                             continue;
                             }
 
-                        double sobranteHorizontal = libre.Ancho - anchoReservado;
-                        double sobranteVertical = libre.Alto - altoReservado;
-                        double ladoCorto = Math.Min(sobranteHorizontal, sobranteVertical);
-                        double ladoLargo = Math.Max(sobranteHorizontal, sobranteVertical);
+                        double inferior = libre.Y + altoReal;
 
-                        if (ladoCorto < mejorLadoCorto - tolerancia ||
-                            (Math.Abs(ladoCorto - mejorLadoCorto) <= tolerancia && ladoLargo < mejorLadoLargo - tolerancia) ||
-                            (Math.Abs(ladoCorto - mejorLadoCorto) <= tolerancia && Math.Abs(ladoLargo - mejorLadoLargo) <= tolerancia && pieza.Orden < (mejorPieza == null ? int.MaxValue : mejorPieza.Orden)))
+                        if (inferior < mejorInferior - tolerancia ||
+                            (Math.Abs(inferior - mejorInferior) <= tolerancia && libre.X < mejorX - tolerancia))
                             {
-                            mejorPieza = pieza;
                             mejorPosicion = new RectanguloLibre(libre.X, libre.Y, anchoReservado, altoReservado);
-                            mejorLadoCorto = ladoCorto;
-                            mejorLadoLargo = ladoLargo;
+                            mejorRotada = rotada;
+                            mejorInferior = inferior;
+                            mejorX = libre.X;
                             }
                         }
                     }
 
-                if (mejorPieza == null || mejorPosicion == null)
+                if (mejorPosicion == null)
                     {
                     return null;
                     }
 
-                double anchoPieza = ObtenerAnchoAcomodado(mejorPieza, piezasRotadas);
-                double altoPieza = ObtenerAltoAcomodado(mejorPieza, piezasRotadas);
+                double anchoPieza = mejorRotada ? pieza.AltoOriginal : pieza.AnchoOriginal;
+                double altoPieza = mejorRotada ? pieza.AnchoOriginal : pieza.AltoOriginal;
 
-                distribucion.Posiciones[mejorPieza] = new PosicionCalculada
+                distribucion.Posiciones[pieza] = new PosicionCalculada
                     {
                     X = mejorPosicion.X + (anchoPieza / 2.0),
                     Y = mejorPosicion.Y + (altoPieza / 2.0),
                     Ancho = anchoPieza,
-                    Alto = altoPieza
+                    Alto = altoPieza,
+                    Rotada = mejorRotada
                     };
+
+                if (mejorInferior > altoTotal)
+                    {
+                    altoTotal = mejorInferior;
+                    }
 
                 DividirRectangulosLibres(libres, mejorPosicion);
                 EliminarRectangulosLibresContenidos(libres);
-                pendientes.Remove(mejorPieza);
                 }
 
-            distribucion.AltoTotal = distribucion.Posiciones.Values.Max(x => x.Y + (x.Alto / 2.0));
+            distribucion.AltoTotal = altoTotal;
             return distribucion;
             }
 
@@ -844,7 +816,8 @@ namespace TithorAutomation.Servicios
                         X = elemento.InicioX + (elemento.Ancho / 2.0),
                         Y = inicioY + (elemento.Alto / 2.0),
                         Ancho = elemento.Ancho,
-                        Alto = elemento.Alto
+                        Alto = elemento.Alto,
+                        Rotada = piezasRotadas.Contains(elemento.Pieza)
                         };
                     }
 
@@ -1156,6 +1129,7 @@ namespace TithorAutomation.Servicios
             public double Y { get; set; }
             public double Ancho { get; set; }
             public double Alto { get; set; }
+            public bool Rotada { get; set; }
             }
         }
     }
