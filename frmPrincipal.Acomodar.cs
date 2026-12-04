@@ -229,8 +229,7 @@ namespace TithorAutomation
 
             lblAltoResultado.Text =
             resultado.AltoEstimado.ToString("0.##") +
-            " mm" +
-            (string.IsNullOrEmpty(resultado.MetodoAcomodo) ? "" : " (" + resultado.MetodoAcomodo + ")");
+            " mm";
             }
 
         private void btnAcomodarElementos_Click(object sender, EventArgs e)

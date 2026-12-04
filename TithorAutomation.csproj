@@ -178,7 +178,6 @@
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Servicios\AcomodadorCorel.cs" />
-    <Compile Include="Servicios\AnidadorFormas.cs" />
     <Compile Include="Servicios\AnalizadorMasterCorel.cs" />
     <Compile Include="Servicios\AnalizadorMockupCorel.cs" />
     <Compile Include="Servicios\EditorMockupCorel.cs" />

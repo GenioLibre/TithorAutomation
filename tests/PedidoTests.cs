@@ -27,7 +27,6 @@ internal static class PedidoTests
     {
         VariantesMockup();
         NormalizacionTexto();
-        AnidadoPorForma();
         CantidadesExcel();
         PersonalizacionFundasDesdeExcel();
         Identificadores();
@@ -52,44 +51,6 @@ internal static class PedidoTests
         Exigir(VarianteMockupCamiseta.DesdeCodigo("manga_corta_derecha") == null, "Una pieza no debe confundirse con un grupo.");
         var opciones = new OpcionesMockupCamiseta();
         Exigir(opciones.Tipo == "clasico" && opciones.Corte == "varon" && opciones.Cuello == "redondo", "La vista genérica debe usar clásico varón redondo.");
-    }
-
-    private static void AnidadoPorForma()
-    {
-        // Una L de 100x100 deja un hueco de 50x50: el cuadrado de 45 debe entrar en él.
-        var ele = new PiezaAnidar { Orden = 1, Ancho = 100, Alto = 100, Contornos = new List<PuntoMm[]> { new[] {
-            new PuntoMm(0, 0), new PuntoMm(100, 0), new PuntoMm(100, 50), new PuntoMm(50, 50), new PuntoMm(50, 100), new PuntoMm(0, 100) } } };
-        var cuadrado = new PiezaAnidar { Orden = 2, Ancho = 45, Alto = 45 };
-        ResultadoAnidado encaje = AnidadorFormas.Anidar(new List<PiezaAnidar> { ele, cuadrado }, 100, 0, false);
-        Exigir(encaje.Colocaciones.Count == 2, "El anidado coloca todas las piezas.");
-        Exigir(encaje.AltoTotal <= 100.5, "El cuadrado entra en el hueco de la L (alto " + encaje.AltoTotal + ").");
-        Exigir(encaje.Colocaciones.Values.All(x => !x.Rotada), "Sin giro permitido no se rota ninguna pieza.");
-
-        var larga = new PiezaAnidar { Orden = 1, Ancho = 150, Alto = 50 };
-        Rechazar(() => AnidadorFormas.Anidar(new List<PiezaAnidar> { larga }, 100, 0, false), "Una pieza más ancha que el rollo sin giro se rechaza.");
-        ColocacionAnidada girada = AnidadorFormas.Anidar(new List<PiezaAnidar> { larga }, 100, 0, true).Colocaciones[larga];
-        Exigir(girada.Rotada && Math.Abs(girada.Ancho - 50) < 0.001 && Math.Abs(girada.Alto - 150) < 0.001, "Con giro, la pieza larga se gira 90 grados.");
-
-        // Rectángulos al azar: dentro del rollo, sin solaparse y con la separación pedida.
-        var azar = new Random(7);
-        var piezas = new List<PiezaAnidar>();
-        for (int i = 0; i < 30; i++)
-            piezas.Add(new PiezaAnidar { Orden = i, Ancho = 50 + azar.Next(400), Alto = 50 + azar.Next(400) });
-        const double separacion = 10;
-        ResultadoAnidado azarResultado = AnidadorFormas.Anidar(piezas, 1600, separacion, true, 20);
-        var lista = azarResultado.Colocaciones.Values.ToList();
-        Exigir(lista.Count == piezas.Count, "El anidado coloca las 30 piezas.");
-        Exigir(lista.All(x => x.X >= 0 && x.X + x.Ancho <= 1600 + 0.001), "Todas las piezas quedan dentro del ancho.");
-        bool solape = false;
-        for (int i = 0; i < lista.Count; i++)
-            for (int j = i + 1; j < lista.Count; j++)
-            {
-                ColocacionAnidada a = lista[i], b = lista[j];
-                if (a.X < b.X + b.Ancho + separacion - 0.001 && b.X < a.X + a.Ancho + separacion - 0.001 &&
-                    a.Y < b.Y + b.Alto + separacion - 0.001 && b.Y < a.Y + a.Alto + separacion - 0.001)
-                    solape = true;
-            }
-        Exigir(!solape, "Ninguna pieza se solapa ni queda a menos de la separación.");
     }
 
     private static void NormalizacionTexto()
