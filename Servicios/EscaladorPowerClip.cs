@@ -599,10 +599,12 @@ namespace TithorAutomation.Servicios
             {
             double baseY = contenedor.CenterY - contenedor.SizeHeight / 2.0;
             double ancho = contenedor.SizeWidth;
-            Color color = BuscarColorEncima(copia, contenedor.CenterX, baseY + franja + margen);
+            string diagnostico;
+            Color color = BuscarColorEncima(copia, contenedor.CenterX, baseY + franja + margen, out diagnostico);
 
             if (color == null)
-                throw new InvalidOperationException("No se encontró un objeto con color plano o degradado justo encima de la franja de " + AltoFranjaBaseMm + " mm.");
+                throw new InvalidOperationException("El diseño no tiene objetos con color plano o degradado para extender en la franja de " +
+                    AltoFranjaBaseMm + " mm (" + diagnostico + ").");
 
             // El margen cubre el borde del molde y queda oculto bajo el diseño.
             Shape rectangulo = contenedor.Layer.CreateRectangle2(
@@ -622,37 +624,83 @@ namespace TithorAutomation.Servicios
             rectangulo.OrderToBack();
             }
 
-        // Busca, de arriba hacia abajo en el orden de apilado, el primer objeto con relleno en el punto dado.
-        private Color BuscarColorEncima(Shape objeto, double x, double y)
+        // Elige el color que se extiende hacia la franja:
+        // 1) el objeto con relleno más arriba en el apilado que pasa por el punto (geometría real);
+        // 2) si no, el que pasa por el punto según su recuadro;
+        // 3) si nada llega al punto, el objeto con relleno que baja más (el borde inferior del diseño).
+        private Color BuscarColorEncima(Shape copia, double x, double y, out string diagnostico)
             {
-            if (objeto == null) return null;
+            var candidatos = new List<Shape>();
+            var tipos = new Dictionary<string, int>(StringComparer.Ordinal);
+            RecogerObjetosConRelleno(copia, candidatos, tipos);
+            diagnostico = "objetos con relleno: " + candidatos.Count +
+                (tipos.Count == 0 ? "" : "; tipos encontrados: " + string.Join(", ", tipos.Select(t => t.Key + "=" + t.Value)));
+
+            Shape porRecuadro = null;
+            foreach (Shape candidato in candidatos)
+                {
+                if (!ContienePuntoEnRecuadro(candidato, x, y)) continue;
+                if (PuntoDentroDeForma(candidato, x, y)) return ColorDeRelleno(candidato);
+                if (porRecuadro == null) porRecuadro = candidato;
+                }
+            if (porRecuadro != null) return ColorDeRelleno(porRecuadro);
+
+            Shape masBajo = null;
+            double bajoMin = double.MaxValue, anchoMax = 0;
+            foreach (Shape candidato in candidatos)
+                {
+                double bajo, ancho;
+                try { bajo = candidato.BottomY; ancho = candidato.SizeWidth; }
+                catch (COMException) { continue; }
+                // Empate de 0,01 unidades: preferir el más ancho.
+                if (bajo < bajoMin - 0.01 || (Math.Abs(bajo - bajoMin) <= 0.01 && ancho > anchoMax))
+                    {
+                    masBajo = candidato; bajoMin = bajo; anchoMax = ancho;
+                    }
+                }
+            return masBajo == null ? null : ColorDeRelleno(masBajo);
+            }
+
+        // Recorre grupos y PowerClips de arriba hacia abajo en el apilado. Omite textos (nombre y número).
+        private void RecogerObjetosConRelleno(Shape objeto, List<Shape> salida, Dictionary<string, int> tipos)
+            {
+            if (objeto == null) return;
 
             if (objeto.PowerClip != null)
                 {
-                if (objeto.IsOnShape(x, y) == cdrPositionOfPointOverShape.cdrOutsideShape) return null;
                 Shapes contenido = objeto.PowerClip.Shapes;
                 for (int i = 1; i <= contenido.Count; i++)
-                    {
-                    Color encontrado = BuscarColorEncima(contenido[i], x, y);
-                    if (encontrado != null) return encontrado;
-                    }
-                return ColorDeRelleno(objeto);
+                    RecogerObjetosConRelleno(contenido[i], salida, tipos);
                 }
-
-            if (objeto.Type == cdrShapeType.cdrGroupShape)
+            else if (objeto.Type == cdrShapeType.cdrGroupShape)
                 {
                 for (int i = 1; i <= objeto.Shapes.Count; i++)
-                    {
-                    Color encontrado = BuscarColorEncima(objeto.Shapes[i], x, y);
-                    if (encontrado != null) return encontrado;
-                    }
-                return null;
+                    RecogerObjetosConRelleno(objeto.Shapes[i], salida, tipos);
+                return;
                 }
 
-            // Nombre y número no definen el color de fondo.
-            if (objeto.Type == cdrShapeType.cdrTextShape) return null;
+            if (objeto.Type == cdrShapeType.cdrTextShape) return;
 
-            return objeto.IsOnShape(x, y) == cdrPositionOfPointOverShape.cdrOutsideShape ? null : ColorDeRelleno(objeto);
+            string tipo;
+            try { tipo = objeto.Fill.Type.ToString(); }
+            catch (COMException) { return; }
+            int cuenta;
+            tipos.TryGetValue(tipo, out cuenta);
+            tipos[tipo] = cuenta + 1;
+
+            if (ColorDeRelleno(objeto) != null) salida.Add(objeto);
+            }
+
+        private static bool ContienePuntoEnRecuadro(Shape objeto, double x, double y)
+            {
+            try { return x >= objeto.LeftX && x <= objeto.RightX && y >= objeto.BottomY && y <= objeto.TopY; }
+            catch (COMException) { return false; }
+            }
+
+        private static bool PuntoDentroDeForma(Shape objeto, double x, double y)
+            {
+            try { return objeto.IsOnShape(x, y) != cdrPositionOfPointOverShape.cdrOutsideShape; }
+            catch (COMException) { return false; }
             }
 
         private static Color ColorDeRelleno(Shape objeto)
