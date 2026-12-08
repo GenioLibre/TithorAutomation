@@ -23,7 +23,7 @@ namespace TithorAutomation.Servicios
         public string NombreVariable { get; set; }
         public string NumeroVariable { get; set; }
         public bool AlinearBase { get; set; }
-        // Mangas de camisetas: el diseño se apoya 2,5 cm sobre la base y una franja de color rellena ese espacio.
+        // Mangas de camisetas: el diseño se apoya 2 cm sobre la base y una franja de color rellena ese espacio.
         public bool ElevarBase { get; set; }
     }
 
@@ -631,7 +631,7 @@ namespace TithorAutomation.Servicios
             }
         }
 
-        private const double AltoFranjaBaseMm = 25.0;
+        private const double AltoFranjaBaseMm = 20.0;
         private const double MargenFranjaMm = 1.0;
 
         // Rectángulo sin borde que extiende hacia abajo el color del diseño que queda justo encima.
@@ -850,7 +850,7 @@ namespace TithorAutomation.Servicios
                         double altoUtil = altoContenedor - franja;
                         if (!Positivo(altoUtil))
                             throw new InvalidOperationException("El molde mide menos de " + AltoFranjaBaseMm + " mm de alto y no admite la franja inferior.");
-                        // Con franja, el borde de apoyo sube 2,5 cm desde la base del PowerClip.
+                        // Con franja, el borde de apoyo sube 2 cm desde la base del PowerClip.
                         double bordeContenedorY = contenedor.CenterY +
                             (alinearBase ? -altoContenedor / 2.0 + franja : altoContenedor / 2.0);
                         double bordeDisenoY = centroDisenoY +

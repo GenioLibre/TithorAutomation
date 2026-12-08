@@ -32,6 +32,6 @@ El factor de cobertura es `max(anchoMolde / anchoOriginal, altoMolde / altoOrigi
 
 Las pruebas automatizadas no sustituyen estas comprobaciones de integración con CorelDRAW. Consulte [ejecución y resultados de pruebas](../tests/README.md).
 
-## Franja inferior en mangas de camisetas (2,5 cm)
+## Franja inferior en mangas de camisetas
 
-En las mangas de los pedidos de camisetas el diseño se apoya 2,5 cm por encima de la base de cada PowerClip. Ese espacio se rellena con un rectángulo sin borde (`TITHOR_DISENO_FRANJA_<pieza>`) del color del objeto que queda justo encima: color plano tal cual; en un degradado, el color de su extremo inferior. Si no hay un objeto con relleno en ese punto, Escalar se detiene y deshace el intento. Las demás piezas de camisetas, los shorts y las fundas no cambian.
+En las mangas de los pedidos de camisetas el diseño se apoya 2 cm por encima de la base de cada PowerClip. Ese espacio se rellena con un rectángulo sin borde (`TITHOR_DISENO_FRANJA_<pieza>`) del color del objeto que queda justo encima: color plano tal cual; en un degradado, el color de su extremo inferior. Si no hay un objeto con relleno en ese punto, Escalar se detiene y deshace el intento. Las demás piezas de camisetas, los shorts y las fundas no cambian.
