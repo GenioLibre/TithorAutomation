@@ -458,6 +458,7 @@ namespace TithorAutomation
                 if (!EscaladorPowerClip.MismoDocumento(documento, documentoEscalar))
                     throw new InvalidOperationException("El documento activo cambió. Vuelva a analizarlo.");
 
+                escalador.LimpiarCacheDisenos();
                 List<PiezaEscalable> piezas = escalador.AnalizarPedido(documento, planProduccionActual);
                 if (FirmaEscalar(piezas) != firmaEscalar)
                     {
@@ -635,6 +636,7 @@ namespace TithorAutomation
                 if (!EscaladorPowerClip.MismoDocumento(documento, documentoEscalar))
                     throw new InvalidOperationException("El documento activo cambió. Vuelva a analizarlo.");
 
+                escalador.LimpiarCacheDisenos();
                 List<PiezaEscalable> piezas = escalador.AnalizarPedido(documento, planProduccionActual);
 
                 if (FirmaEscalar(piezas) != firmaEscalar)

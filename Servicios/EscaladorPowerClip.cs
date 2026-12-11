@@ -34,6 +34,34 @@ namespace TithorAutomation.Servicios
 
     public sealed class EscaladorPowerClip
     {
+        // Lo leído de cada diseño base (por StaticID) se reutiliza en todo el lote:
+        // varias tareas (cortes, tallas) usan la misma pieza de referencia.
+        private readonly Dictionary<int, PlanTextos> cacheTextos = new Dictionary<int, PlanTextos>();
+        private readonly Dictionary<int, PlanFranja> cacheFranja = new Dictionary<int, PlanFranja>();
+
+        // Llamar al iniciar cada aplicación: el usuario pudo editar el diseño entre corridas.
+        public void LimpiarCacheDisenos()
+        {
+            cacheTextos.Clear();
+            cacheFranja.Clear();
+        }
+
+        private PlanTextos ObtenerPlanTextos(Shape diseno)
+        {
+            int id = diseno.StaticID;
+            PlanTextos plan;
+            if (!cacheTextos.TryGetValue(id, out plan)) cacheTextos[id] = plan = CrearPlanTextos(diseno);
+            return plan;
+        }
+
+        private PlanFranja ObtenerPlanFranja(Shape diseno)
+        {
+            int id = diseno.StaticID;
+            PlanFranja plan;
+            if (!cacheFranja.TryGetValue(id, out plan)) cacheFranja[id] = plan = CrearPlanFranja(diseno);
+            return plan;
+        }
+
         public static bool InterpretarNombre(string nombre, out string pieza, out string talla)
         {
             pieza = talla = null;
@@ -1072,7 +1100,7 @@ namespace TithorAutomation.Servicios
 
                 // Leer el diseño original una sola vez para todos los destinos.
                 etapa = "Leyendo textos del diseño";
-                PlanTextos planTextos = CrearPlanTextos(diseno);
+                PlanTextos planTextos = ObtenerPlanTextos(diseno);
                 PlanFranja planFranja = null;
 
                 for (int indiceDestino = 0; indiceDestino < destinos.Count; indiceDestino++)
@@ -1159,7 +1187,7 @@ namespace TithorAutomation.Servicios
                         if (franja > 0)
                             {
                             etapa = "Creando la franja inferior de " + AltoFranjaBaseMm + " mm";
-                            if (planFranja == null) planFranja = CrearPlanFranja(diseno);
+                            if (planFranja == null) planFranja = ObtenerPlanFranja(diseno);
                             // La copia escalada y el diseño original se relacionan por centro y escala.
                             double escalaX = (disenoEsPowerClip ? copiaAncho * factorEscala : anchoFinal) / copiaAncho;
                             double escalaY = (disenoEsPowerClip ? copiaAlto * factorEscala : altoFinal) / copiaAlto;
