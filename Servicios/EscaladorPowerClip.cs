@@ -595,9 +595,195 @@ namespace TithorAutomation.Servicios
         {
             if (objeto == null || !visitados.Add(objeto.StaticID.ToString())) return;
 
-            string nombreObjeto = AnalizadorMasterCorel.NormalizarCodigo(ObtenerNombreSeguro(objeto));
-
             if (objeto.Type == cdrShapeType.cdrTextShape)
+                ProcesarTexto(objeto, destino);
+
+            RecorrerHijosTexto(objeto, (hijo, paso) => ReemplazarVariables(hijo, destino, visitados));
+        }
+
+        // Paso para llegar a un texto desde la raíz del diseño:
+        // 0 = Shapes[I] de un grupo, 1 = PowerClip.Shapes[I], 2 = Effects[I].ControlPath.Effects[J].TextOnPath.Text.
+        private struct PasoRuta
+        {
+            public int Tipo, I, J;
+        }
+
+        private sealed class RutaTexto
+        {
+            public PasoRuta[] Pasos;
+            public string Nombre;
+        }
+
+        // Plan de textos del diseño, calculado una sola vez por diseño.
+        private sealed class PlanTextos
+        {
+            public List<RutaTexto> Rutas = new List<RutaTexto>();
+            public bool RaizPowerClip;
+            public int ContenidoRaiz;
+        }
+
+        // Recorre los hijos que pueden contener textos (mismo orden que antes):
+        // efectos de trayecto, hijos de grupo y contenido de PowerClip.
+        private void RecorrerHijosTexto(Shape objeto, Action<Shape, PasoRuta> visitar)
+        {
+            // Los textos asociados a una línea no son hijos de un grupo normal.
+            // Recorrer sus efectos permite encontrarlos incluso si Shapes no los enumera.
+            // Solo curvas y formas simples pueden ser trayecto de un texto: en Corel 27
+            // leer Effects de otros tipos (mapas de bits, símbolos, etc.) rompe Corel
+            // con RPC_E_SERVERFAULT y deja la operación detenida.
+            if (PuedeSerTrayecto(objeto))
+            {
+                Effects efectos = null;
+                int cantidad = 0;
+                try { efectos = objeto.Effects; cantidad = efectos.Count; }
+                catch (COMException ex)
+                {
+                    RegistroDiagnostico.Guardar(ex, "Advertencia: no se pudieron leer los efectos de " +
+                        objeto.Type + " '" + ObtenerNombreSeguro(objeto) + "'. Se omiten.");
+                    cantidad = 0;
+                }
+                for (int i = 1; i <= cantidad; i++)
+                {
+                    Effect efecto = efectos[i];
+                    if (efecto.Type != cdrEffectType.cdrControlPath) continue;
+                    Effects asociados = efecto.ControlPath.Effects;
+                    for (int j = 1; j <= asociados.Count; j++)
+                    {
+                        Effect asociado = asociados[j];
+                        if (asociado.Type == cdrEffectType.cdrTextOnPath)
+                            visitar(asociado.TextOnPath.Text, new PasoRuta { Tipo = 2, I = i, J = j });
+                    }
+                }
+            }
+
+            if (objeto.Type == cdrShapeType.cdrGroupShape && objeto.PowerClip == null)
+            {
+                Shapes hijos = objeto.Shapes;
+                int cantidad = hijos.Count;
+                for (int i = 1; i <= cantidad; i++)
+                    visitar(hijos[i], new PasoRuta { Tipo = 0, I = i });
+            }
+
+            if (objeto.PowerClip != null)
+            {
+                Shapes contenido = objeto.PowerClip.Shapes;
+                int cantidad = contenido.Count;
+                for (int i = 1; i <= cantidad; i++)
+                    visitar(contenido[i], new PasoRuta { Tipo = 1, I = i });
+            }
+        }
+
+        // Recorre el diseño original una vez y guarda dónde están sus textos.
+        private PlanTextos CrearPlanTextos(Shape diseno)
+        {
+            var plan = new PlanTextos();
+            plan.RaizPowerClip = diseno.PowerClip != null;
+            if (plan.RaizPowerClip) plan.ContenidoRaiz = diseno.PowerClip.Shapes.Count;
+            var visitados = new HashSet<int>();
+            var ruta = new List<PasoRuta>();
+            Action<Shape> recorrer = null;
+            recorrer = objeto =>
+            {
+                if (objeto == null || !visitados.Add(objeto.StaticID)) return;
+                if (objeto.Type == cdrShapeType.cdrTextShape)
+                    plan.Rutas.Add(new RutaTexto { Pasos = ruta.ToArray(), Nombre = ObtenerNombreSeguro(objeto) });
+                RecorrerHijosTexto(objeto, (hijo, paso) =>
+                {
+                    ruta.Add(paso);
+                    recorrer(hijo);
+                    ruta.RemoveAt(ruta.Count - 1);
+                });
+            };
+            recorrer(diseno);
+            return plan;
+        }
+
+        // Sigue una ruta del diseño original dentro de la copia. Devuelve null si no coincide.
+        private static Shape SeguirRuta(Shape copia, PlanTextos plan, RutaTexto ruta)
+        {
+            try
+            {
+                Shape actual = copia;
+                int inicio = 0;
+                if (plan.RaizPowerClip)
+                {
+                    // La copia es el contenido extraído: uno solo, o agrupado en el mismo orden.
+                    if (ruta.Pasos.Length == 0 || ruta.Pasos[0].Tipo != 1) return null;
+                    int i = ruta.Pasos[0].I;
+                    if (plan.ContenidoRaiz == 1) { if (i != 1) return null; }
+                    else
+                    {
+                        if (copia.Type != cdrShapeType.cdrGroupShape) return null;
+                        Shapes hijos = copia.Shapes;
+                        if (hijos.Count != plan.ContenidoRaiz) return null;
+                        actual = hijos[i];
+                    }
+                    inicio = 1;
+                }
+                for (int k = inicio; k < ruta.Pasos.Length && actual != null; k++)
+                {
+                    PasoRuta paso = ruta.Pasos[k];
+                    if (paso.Tipo == 0)
+                    {
+                        Shapes hijos = actual.Shapes;
+                        if (paso.I > hijos.Count) return null;
+                        actual = hijos[paso.I];
+                    }
+                    else if (paso.Tipo == 1)
+                    {
+                        if (actual.PowerClip == null) return null;
+                        Shapes contenido = actual.PowerClip.Shapes;
+                        if (paso.I > contenido.Count) return null;
+                        actual = contenido[paso.I];
+                    }
+                    else
+                    {
+                        Effects efectos = actual.Effects;
+                        if (paso.I > efectos.Count) return null;
+                        Effect efecto = efectos[paso.I];
+                        if (efecto.Type != cdrEffectType.cdrControlPath) return null;
+                        Effects asociados = efecto.ControlPath.Effects;
+                        if (paso.J > asociados.Count) return null;
+                        Effect asociado = asociados[paso.J];
+                        if (asociado.Type != cdrEffectType.cdrTextOnPath) return null;
+                        actual = asociado.TextOnPath.Text;
+                    }
+                }
+                if (actual == null || actual.Type != cdrShapeType.cdrTextShape) return null;
+                if (!string.Equals(ObtenerNombreSeguroEstatico(actual), ruta.Nombre, StringComparison.Ordinal)) return null;
+                return actual;
+            }
+            catch (COMException) { return null; }
+        }
+
+        private static string ObtenerNombreSeguroEstatico(Shape objeto)
+        {
+            try { return (objeto.Name ?? string.Empty).Trim(); }
+            catch { return string.Empty; }
+        }
+
+        // Va directo a los textos de la copia usando el plan. Si la copia no coincide
+        // con el original, recorre todo como antes.
+        private void ReemplazarVariables(Shape copia, PiezaEscalable destino, PlanTextos plan)
+        {
+            if (plan == null) { ReemplazarVariables(copia, destino); return; }
+            if (plan.Rutas.Count == 0) return;
+
+            var textos = new List<Shape>(plan.Rutas.Count);
+            foreach (RutaTexto ruta in plan.Rutas)
+            {
+                Shape texto = SeguirRuta(copia, plan, ruta);
+                if (texto == null) { ReemplazarVariables(copia, destino); return; }
+                textos.Add(texto);
+            }
+            foreach (Shape texto in textos)
+                ProcesarTexto(texto, destino);
+        }
+
+        private void ProcesarTexto(Shape objeto, PiezaEscalable destino)
+        {
+            string nombreObjeto = AnalizadorMasterCorel.NormalizarCodigo(ObtenerNombreSeguro(objeto));
+            // (cuerpo anterior del bloque de texto de ReemplazarVariables)
             {
                 bool enTrayecto = false;
                 // La variable puede estar en la línea de control, no en el texto.
@@ -633,49 +819,6 @@ namespace TithorAutomation.Servicios
                 else if (nombreObjeto == "numero")
                     ReemplazarTextoConEspaciado(objeto.Text, destino.NumeroVariable);
             }
-
-            // Los textos asociados a una línea no son hijos de un grupo normal.
-            // Recorrer sus efectos permite encontrarlos incluso si Shapes no los enumera.
-            // Solo curvas y formas simples pueden ser trayecto de un texto: en Corel 27
-            // leer Effects de otros tipos (mapas de bits, símbolos, etc.) rompe Corel
-            // con RPC_E_SERVERFAULT y deja la operación detenida.
-            if (PuedeSerTrayecto(objeto))
-            {
-                Effects efectos = null;
-                int cantidad = 0;
-                try { efectos = objeto.Effects; cantidad = efectos.Count; }
-                catch (COMException ex)
-                {
-                    RegistroDiagnostico.Guardar(ex, "Advertencia: no se pudieron leer los efectos de " +
-                        objeto.Type + " '" + ObtenerNombreSeguro(objeto) + "'. Se omiten.");
-                    cantidad = 0;
-                }
-                for (int i = 1; i <= cantidad; i++)
-                {
-                    Effect efecto = efectos[i];
-                    if (efecto.Type != cdrEffectType.cdrControlPath) continue;
-                    Effects asociados = efecto.ControlPath.Effects;
-                    for (int j = 1; j <= asociados.Count; j++)
-                    {
-                        Effect asociado = asociados[j];
-                        if (asociado.Type == cdrEffectType.cdrTextOnPath)
-                            ReemplazarVariables(asociado.TextOnPath.Text, destino, visitados);
-                    }
-                }
-            }
-
-            if (objeto.Type == cdrShapeType.cdrGroupShape && objeto.PowerClip == null)
-            {
-                for (int i = 1; i <= objeto.Shapes.Count; i++)
-                    ReemplazarVariables(objeto.Shapes[i], destino, visitados);
-            }
-
-            if (objeto.PowerClip != null)
-            {
-                Shapes contenido = objeto.PowerClip.Shapes;
-                for (int i = 1; i <= contenido.Count; i++)
-                    ReemplazarVariables(contenido[i], destino, visitados);
-            }
         }
 
         private static bool PuedeSerTrayecto(Shape objeto)
@@ -697,20 +840,95 @@ namespace TithorAutomation.Servicios
 
         // Rectángulo sin borde que extiende hacia abajo el color del diseño que queda justo encima.
         // Se nombra TITHOR_DISENO_ para que "Reemplazar contenido" lo elimine junto con el diseño.
-        private void CrearFranjaInferior(Shape contenedor, Shape copia, string pieza, double franja, double margen)
+        // Candidatos de color leídos una sola vez del diseño original (coordenadas del diseño).
+        private sealed class CandidatoColor
+        {
+            public Shape Objeto;
+            public Color Color;
+            public double Izq, Der, Abajo, Arriba;
+        }
+
+        private sealed class PlanFranja
+        {
+            public List<CandidatoColor> Candidatos = new List<CandidatoColor>();
+            public Color MasBajo;
+            public string Diagnostico;
+        }
+
+        private PlanFranja CrearPlanFranja(Shape diseno)
+        {
+            var objetos = new List<CandidatoColor>();
+            var tipos = new Dictionary<string, int>(StringComparer.Ordinal);
+            // El marco del PowerClip plantilla no se copia: solo su contenido.
+            if (diseno.PowerClip != null)
+            {
+                Shapes contenido = diseno.PowerClip.Shapes;
+                for (int i = 1; i <= contenido.Count; i++)
+                    RecogerObjetosConRelleno(contenido[i], objetos, tipos);
+            }
+            else
+                RecogerObjetosConRelleno(diseno, objetos, tipos);
+
+            var plan = new PlanFranja();
+            plan.Diagnostico = "objetos con relleno: " + objetos.Count +
+                (tipos.Count == 0 ? "" : "; tipos encontrados: " + string.Join(", ", tipos.Select(t => t.Key + "=" + t.Value)));
+
+            double bajoMin = double.MaxValue, anchoMax = 0;
+            foreach (CandidatoColor candidato in objetos)
+            {
+                Shape objeto = candidato.Objeto;
+                try
+                {
+                    candidato.Izq = objeto.LeftX; candidato.Der = objeto.RightX;
+                    candidato.Abajo = objeto.BottomY; candidato.Arriba = objeto.TopY;
+                }
+                catch (COMException) { continue; }
+                plan.Candidatos.Add(candidato);
+                double ancho = candidato.Der - candidato.Izq;
+                // Empate de 0,01 unidades: preferir el más ancho.
+                if (candidato.Abajo < bajoMin - 0.01 || (Math.Abs(candidato.Abajo - bajoMin) <= 0.01 && ancho > anchoMax))
+                {
+                    plan.MasBajo = candidato.Color; bajoMin = candidato.Abajo; anchoMax = ancho;
+                }
+            }
+            return plan;
+        }
+
+        // Elige el color que se extiende hacia la franja (x, y en coordenadas del diseño original):
+        // 1) el objeto con relleno más arriba en el apilado que pasa por el punto (geometría real);
+        // 2) si no, el que pasa por el punto según su recuadro;
+        // 3) si nada llega al punto, el objeto con relleno que baja más (el borde inferior del diseño).
+        private static Color BuscarColorEncima(PlanFranja plan, double x, double y)
+        {
+            CandidatoColor porRecuadro = null;
+            foreach (CandidatoColor c in plan.Candidatos)
+            {
+                if (x < c.Izq || x > c.Der || y < c.Abajo || y > c.Arriba) continue;
+                if (PuntoDentroDeForma(c.Objeto, x, y)) return c.Color;
+                if (porRecuadro == null) porRecuadro = c;
+            }
+            return porRecuadro != null ? porRecuadro.Color : plan.MasBajo;
+        }
+
+        // Rectángulo sin borde que extiende hacia abajo el color del diseño que queda justo encima.
+        // Se nombra TITHOR_DISENO_ para que "Reemplazar contenido" lo elimine junto con el diseño.
+        // (xDiseno, yDiseno): el punto de muestreo ya llevado a coordenadas del diseño original.
+        private void CrearFranjaInferior(Shape contenedor, PlanFranja plan, Func<double, double, double[]> aDiseno,
+            string pieza, double franja, double margen)
             {
             double baseY = contenedor.CenterY - contenedor.SizeHeight / 2.0;
             double ancho = contenedor.SizeWidth;
-            string diagnostico;
-            Color color = BuscarColorEncima(copia, contenedor.CenterX, baseY + franja + margen, out diagnostico);
+            double centroX = contenedor.CenterX;
+            double[] punto = aDiseno(centroX, baseY + franja + margen);
+            Color color = BuscarColorEncima(plan, punto[0], punto[1]);
 
             if (color == null)
                 throw new InvalidOperationException("El diseño no tiene objetos con color plano o degradado para extender en la franja de " +
-                    AltoFranjaBaseMm + " mm (" + diagnostico + ").");
+                    AltoFranjaBaseMm + " mm (" + plan.Diagnostico + ").");
 
             // El margen cubre el borde del molde y queda oculto bajo el diseño.
             Shape rectangulo = contenedor.Layer.CreateRectangle2(
-                contenedor.CenterX - ancho / 2.0 - margen,
+                centroX - ancho / 2.0 - margen,
                 baseY - margen,
                 ancho + 2.0 * margen,
                 franja + 2.0 * margen);
@@ -718,53 +936,16 @@ namespace TithorAutomation.Servicios
             rectangulo.Fill.ApplyUniformFill(color);
             rectangulo.Name = "TITHOR_DISENO_FRANJA_" + (pieza ?? string.Empty).Replace(' ', '_');
 
-            double centroX = rectangulo.CenterX;
-            double centroY = rectangulo.CenterY;
+            double rectX = rectangulo.CenterX;
+            double rectY = rectangulo.CenterY;
             rectangulo.AddToPowerClip(contenedor, cdrTriState.cdrFalse);
-            rectangulo.CenterX = centroX;
-            rectangulo.CenterY = centroY;
+            rectangulo.CenterX = rectX;
+            rectangulo.CenterY = rectY;
             rectangulo.OrderToBack();
             }
 
-        // Elige el color que se extiende hacia la franja:
-        // 1) el objeto con relleno más arriba en el apilado que pasa por el punto (geometría real);
-        // 2) si no, el que pasa por el punto según su recuadro;
-        // 3) si nada llega al punto, el objeto con relleno que baja más (el borde inferior del diseño).
-        private Color BuscarColorEncima(Shape copia, double x, double y, out string diagnostico)
-            {
-            var candidatos = new List<Shape>();
-            var tipos = new Dictionary<string, int>(StringComparer.Ordinal);
-            RecogerObjetosConRelleno(copia, candidatos, tipos);
-            diagnostico = "objetos con relleno: " + candidatos.Count +
-                (tipos.Count == 0 ? "" : "; tipos encontrados: " + string.Join(", ", tipos.Select(t => t.Key + "=" + t.Value)));
-
-            Shape porRecuadro = null;
-            foreach (Shape candidato in candidatos)
-                {
-                if (!ContienePuntoEnRecuadro(candidato, x, y)) continue;
-                if (PuntoDentroDeForma(candidato, x, y)) return ColorDeRelleno(candidato);
-                if (porRecuadro == null) porRecuadro = candidato;
-                }
-            if (porRecuadro != null) return ColorDeRelleno(porRecuadro);
-
-            Shape masBajo = null;
-            double bajoMin = double.MaxValue, anchoMax = 0;
-            foreach (Shape candidato in candidatos)
-                {
-                double bajo, ancho;
-                try { bajo = candidato.BottomY; ancho = candidato.SizeWidth; }
-                catch (COMException) { continue; }
-                // Empate de 0,01 unidades: preferir el más ancho.
-                if (bajo < bajoMin - 0.01 || (Math.Abs(bajo - bajoMin) <= 0.01 && ancho > anchoMax))
-                    {
-                    masBajo = candidato; bajoMin = bajo; anchoMax = ancho;
-                    }
-                }
-            return masBajo == null ? null : ColorDeRelleno(masBajo);
-            }
-
         // Recorre grupos y PowerClips de arriba hacia abajo en el apilado. Omite textos (nombre y número).
-        private void RecogerObjetosConRelleno(Shape objeto, List<Shape> salida, Dictionary<string, int> tipos)
+        private void RecogerObjetosConRelleno(Shape objeto, List<CandidatoColor> salida, Dictionary<string, int> tipos)
             {
             if (objeto == null) return;
 
@@ -790,13 +971,8 @@ namespace TithorAutomation.Servicios
             tipos.TryGetValue(tipo, out cuenta);
             tipos[tipo] = cuenta + 1;
 
-            if (ColorDeRelleno(objeto) != null) salida.Add(objeto);
-            }
-
-        private static bool ContienePuntoEnRecuadro(Shape objeto, double x, double y)
-            {
-            try { return x >= objeto.LeftX && x <= objeto.RightX && y >= objeto.BottomY && y <= objeto.TopY; }
-            catch (COMException) { return false; }
+            Color color = ColorDeRelleno(objeto);
+            if (color != null) salida.Add(new CandidatoColor { Objeto = objeto, Color = color });
             }
 
         private static bool PuntoDentroDeForma(Shape objeto, double x, double y)
@@ -894,6 +1070,11 @@ namespace TithorAutomation.Servicios
 
                 progreso?.Invoke(0, destinos.Count);
 
+                // Leer el diseño original una sola vez para todos los destinos.
+                etapa = "Leyendo textos del diseño";
+                PlanTextos planTextos = CrearPlanTextos(diseno);
+                PlanFranja planFranja = null;
+
                 for (int indiceDestino = 0; indiceDestino < destinos.Count; indiceDestino++)
                     {
                     PiezaEscalable destino = destinos[indiceDestino];
@@ -925,17 +1106,23 @@ namespace TithorAutomation.Servicios
                         etapa = "Duplicando y extrayendo la plantilla";
                         Shape copia = CrearCopiaDiseno(diseno, () => huboCambios = true);
                         etapa = "Reemplazando textos nombre/número y su formato";
-                        ReemplazarVariables(copia, destino);
+                        ReemplazarVariables(copia, destino, planTextos);
 
                         // Conservar el desplazamiento del contenido respecto al marco de la plantilla.
                         double factorEscala = anchoFinal / anchoDiseno;
                         double centroFinalX = centroX;
                         double centroFinalY = bordeContenedorY +
                             (alinearBase ? altoFinal / 2.0 : -altoFinal / 2.0);
+                        double copiaX = 0, copiaY = 0, copiaAncho = 0, copiaAlto = 0;
+                        if (disenoEsPowerClip || franja > 0)
+                            {
+                            copiaX = copia.CenterX; copiaY = copia.CenterY;
+                            copiaAncho = copia.SizeWidth; copiaAlto = copia.SizeHeight;
+                            }
                         if (disenoEsPowerClip)
                             {
-                            centroFinalX += (copia.CenterX - centroDisenoX) * factorEscala;
-                            centroFinalY = bordeContenedorY + (copia.CenterY - bordeDisenoY) * factorEscala;
+                            centroFinalX += (copiaX - centroDisenoX) * factorEscala;
+                            centroFinalY = bordeContenedorY + (copiaY - bordeDisenoY) * factorEscala;
                             }
 
                         etapa = "Eliminando el diseño anterior";
@@ -972,7 +1159,14 @@ namespace TithorAutomation.Servicios
                         if (franja > 0)
                             {
                             etapa = "Creando la franja inferior de " + AltoFranjaBaseMm + " mm";
-                            CrearFranjaInferior(contenedor, copia, destino.Pieza, franja, margenFranja);
+                            if (planFranja == null) planFranja = CrearPlanFranja(diseno);
+                            // La copia escalada y el diseño original se relacionan por centro y escala.
+                            double escalaX = (disenoEsPowerClip ? copiaAncho * factorEscala : anchoFinal) / copiaAncho;
+                            double escalaY = (disenoEsPowerClip ? copiaAlto * factorEscala : altoFinal) / copiaAlto;
+                            double finalX = centroFinalX, finalY = centroFinalY;
+                            CrearFranjaInferior(contenedor, planFranja,
+                                (px, py) => new[] { copiaX + (px - finalX) / escalaX, copiaY + (py - finalY) / escalaY },
+                                destino.Pieza, franja, margenFranja);
                             }
                         int procesados = indiceDestino + 1;
 
