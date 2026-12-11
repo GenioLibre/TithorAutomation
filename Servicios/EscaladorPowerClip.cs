@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -25,6 +26,10 @@ namespace TithorAutomation.Servicios
         public bool AlinearBase { get; set; }
         // Mangas de camisetas: el diseño se apoya 2 cm sobre la base y una franja de color rellena ese espacio.
         public bool ElevarBase { get; set; }
+        // Datos del contenedor leídos una sola vez al analizar, para no volver a
+        // preguntarlos a CorelDRAW al validar ni al comparar la firma.
+        public int IdContenedor { get; set; }
+        public string HuellaContenedor { get; set; }
     }
 
     public sealed class EscaladorPowerClip
@@ -145,12 +150,8 @@ namespace TithorAutomation.Servicios
                 {
                     var entrada = new PiezaEscalable { Pieza = pieza, Talla = talla };
                     Shape contenedor = ResolverContenedor(objeto);
-                    entrada.Contenedor = contenedor;
                     entrada.Clave = pagina + ":" + objeto.StaticID;
-                    entrada.Estado = contenedor == null ? "Sin contenedor único" :
-                        noEditable || RutaBloqueada(objeto, contenedor, false) ? "Bloqueado u oculto" :
-                        !Positivo(contenedor.SizeHeight) || !Positivo(contenedor.SizeWidth) ? "Dimensiones inválidas" : "Listo";
-                    entrada.TieneContenido = TieneDisenoAplicado(contenedor);
+                    LeerContenedor(entrada, objeto, contenedor, noEditable);
                     resultado.Add(entrada);
                     continue;
                 }
@@ -302,13 +303,34 @@ namespace TithorAutomation.Servicios
             }
 
             Shape contenedor = ResolverContenedor(objeto);
-            entrada.Contenedor = contenedor;
             entrada.Clave = grupo.StaticID + ":" + objeto.StaticID;
-            entrada.Estado = contenedor == null ? "Sin contenedor único" :
-                grupo.Locked || objeto.Locked || RutaBloqueada(objeto, contenedor, false) ? "Bloqueado u oculto" :
-                !Positivo(contenedor.SizeHeight) || !Positivo(contenedor.SizeWidth) ? "Dimensiones inválidas" : "Listo";
-            entrada.TieneContenido = TieneDisenoAplicado(contenedor);
+            LeerContenedor(entrada, objeto, contenedor, grupo.Locked || objeto.Locked);
             return entrada;
+        }
+
+        // Lee el contenedor una sola vez: estado, dimensiones, posición y si ya tiene diseño.
+        private void LeerContenedor(PiezaEscalable entrada, Shape objeto, Shape contenedor, bool bloqueado)
+        {
+            entrada.Contenedor = contenedor;
+            if (contenedor == null)
+            {
+                entrada.Estado = "Sin contenedor único";
+                entrada.HuellaContenedor = "";
+                return;
+            }
+
+            int id = contenedor.StaticID;
+            double ancho = contenedor.SizeWidth;
+            double alto = contenedor.SizeHeight;
+            entrada.IdContenedor = id;
+            entrada.HuellaContenedor = id + ":" +
+                ancho.ToString("R", CultureInfo.InvariantCulture) + ":" +
+                alto.ToString("R", CultureInfo.InvariantCulture) + ":" +
+                contenedor.CenterX.ToString("R", CultureInfo.InvariantCulture) + ":" +
+                contenedor.CenterY.ToString("R", CultureInfo.InvariantCulture);
+            entrada.Estado = bloqueado || RutaBloqueada(objeto, contenedor, false) ? "Bloqueado u oculto" :
+                !Positivo(alto) || !Positivo(ancho) ? "Dimensiones inválidas" : "Listo";
+            entrada.TieneContenido = TieneDisenoAplicado(contenedor);
         }
 
         // Mismo recorrido que BuscarObjetoPorNombre: gana el primer objeto con cada nombre.
@@ -410,23 +432,22 @@ namespace TithorAutomation.Servicios
             }
         }
 
-        private bool ContieneId(Shape raiz, int buscado)
+        // Sube por grupos y PowerClips desde "objeto" (pocos saltos) en lugar de
+        // recorrer todo el contenido del diseño o del molde, que con diseños grandes
+        // hacía miles de llamadas a Corel y dejaba la validación parada.
+        private static bool EsDescendienteDe(Shape objeto, int idAncestro)
         {
-            if (raiz.StaticID == buscado) return true;
-            Shapes hijos = raiz.PowerClip != null ? raiz.PowerClip.Shapes :
-                raiz.Type == cdrShapeType.cdrGroupShape ? raiz.Shapes : null;
-            if (hijos == null) return false;
-            for (int i = 1; i <= hijos.Count; i++) if (ContieneId(hijos[i], buscado)) return true;
+            Shape actual = objeto;
+            for (int nivel = 0; actual != null && nivel < 64; nivel++)
+            {
+                if (actual.StaticID == idAncestro) return true;
+                Shape padre = null;
+                try { padre = actual.ParentGroup; } catch (COMException) { }
+                if (padre == null)
+                    try { padre = actual.PowerClipParent; } catch (COMException) { }
+                actual = padre;
+            }
             return false;
-        }
-
-        private void RecogerIds(Shape raiz, HashSet<int> ids)
-        {
-            ids.Add(raiz.StaticID);
-            Shapes hijos = raiz.PowerClip != null ? raiz.PowerClip.Shapes :
-                raiz.Type == cdrShapeType.cdrGroupShape ? raiz.Shapes : null;
-            if (hijos == null) return;
-            for (int i = 1; i <= hijos.Count; i++) RecogerIds(hijos[i], ids);
         }
 
         // Solo los objetos insertados por Tithor se consideran diseños reemplazables.
@@ -447,37 +468,41 @@ namespace TithorAutomation.Servicios
             return false;
         }
 
-        public void Validar(Shape diseno, IList<PiezaEscalable> destinos, bool reemplazar)
+        // comprobarSeparacion = false cuando el diseño sale de su propia capa y los
+        // destinos de TITHOR_PRODUCCION: no pueden estar uno dentro del otro.
+        public void Validar(Shape diseno, IList<PiezaEscalable> destinos, bool reemplazar, bool comprobarSeparacion = true)
         {
-            bool esGrupo = diseno != null && diseno.Type == cdrShapeType.cdrGroupShape;
-            bool esPowerClip = diseno != null && diseno.PowerClip != null && diseno.PowerClip.Shapes.Count > 0;
-
-            if (!esGrupo && !esPowerClip)
+            if (diseno == null)
                 throw new InvalidOperationException("Seleccione un único grupo o un PowerClip plantilla con contenido.");
             if (destinos.Count == 0) throw new InvalidOperationException("No hay piezas para esa selección.");
 
-            // Leer el diseño una sola vez para todos los destinos.
-            var idsDiseno = new HashSet<int>();
-            RecogerIds(diseno, idsDiseno);
-            int idDiseno = diseno.StaticID;
-            double anchoDiseno = diseno.SizeWidth;
-            double altoDiseno = diseno.SizeHeight;
-
+            // Lo barato primero: estados y contenido ya leídos al analizar, sin llamar a Corel.
             foreach (PiezaEscalable destino in destinos)
             {
                 if (destino.Estado != "Listo")
                     throw new InvalidOperationException(destino.Pieza + " " + destino.Talla + ": " + destino.Estado + ".");
-                Shape contenedor = destino.Contenedor;
-                if (idsDiseno.Contains(contenedor.StaticID) || ContieneId(contenedor, idDiseno))
-                    throw new InvalidOperationException("El diseño debe estar separado de los moldes de destino.");
-                if (TieneDisenoAplicado(contenedor) && !reemplazar)
+                if (destino.TieneContenido && !reemplazar)
                     throw new InvalidOperationException("Hay PowerClips con diseños aplicados. Active Reemplazar contenido existente si desea sustituir esos diseños.");
-                double anchoFinal;
-                double altoFinal;
-                CalcularTamanoCobertura(anchoDiseno, altoDiseno, contenedor.SizeWidth, contenedor.SizeHeight, out anchoFinal, out altoFinal);
-                }
-            if (destinos.Select(x => x.Contenedor.StaticID).Distinct().Count() != destinos.Count)
+            }
+            if (destinos.Select(x => x.IdContenedor).Distinct().Count() != destinos.Count)
                 throw new InvalidOperationException("Se detectaron contenedores duplicados. Revise los grupos del documento.");
+
+            // Diseño: unas pocas lecturas, una sola vez.
+            bool esGrupo = diseno.Type == cdrShapeType.cdrGroupShape;
+            PowerClip clip = esGrupo ? null : diseno.PowerClip;
+            if (!esGrupo && (clip == null || clip.Shapes.Count == 0))
+                throw new InvalidOperationException("Seleccione un único grupo o un PowerClip plantilla con contenido.");
+            if (!Positivo(diseno.SizeWidth) || !Positivo(diseno.SizeHeight))
+                throw new InvalidOperationException("El diseño y el molde deben tener dimensiones mayores que cero.");
+
+            if (!comprobarSeparacion) return;
+            int idDiseno = diseno.StaticID;
+            foreach (PiezaEscalable destino in destinos)
+            {
+                Shape contenedor = destino.Contenedor;
+                if (EsDescendienteDe(contenedor, idDiseno) || EsDescendienteDe(diseno, destino.IdContenedor))
+                    throw new InvalidOperationException("El diseño debe estar separado de los moldes de destino.");
+            }
         }
 
         private static T? LeerFormatoTexto<T>(Func<T> leer, string propiedad) where T : struct
@@ -576,9 +601,16 @@ namespace TithorAutomation.Servicios
             {
                 bool enTrayecto = false;
                 // La variable puede estar en la línea de control, no en el texto.
-                for (int i = 1; i <= objeto.Effects.Count; i++)
+                Effects efectosTexto = null;
+                int cantidadTexto = 0;
+                try { efectosTexto = objeto.Effects; cantidadTexto = efectosTexto.Count; }
+                catch (COMException ex)
                 {
-                    Effect efecto = objeto.Effects[i];
+                    RegistroDiagnostico.Guardar(ex, "Advertencia: no se pudieron leer los efectos del texto '" + ObtenerNombreSeguro(objeto) + "'.");
+                }
+                for (int i = 1; i <= cantidadTexto; i++)
+                {
+                    Effect efecto = efectosTexto[i];
                     if (efecto.Type != cdrEffectType.cdrTextOnPath) continue;
                     enTrayecto = true;
                     string nombreTrayecto = AnalizadorMasterCorel.NormalizarCodigo(ObtenerNombreSeguro(efecto.TextOnPath.Path));
@@ -604,16 +636,31 @@ namespace TithorAutomation.Servicios
 
             // Los textos asociados a una línea no son hijos de un grupo normal.
             // Recorrer sus efectos permite encontrarlos incluso si Shapes no los enumera.
-            for (int i = 1; i <= objeto.Effects.Count; i++)
+            // Solo curvas y formas simples pueden ser trayecto de un texto: en Corel 27
+            // leer Effects de otros tipos (mapas de bits, símbolos, etc.) rompe Corel
+            // con RPC_E_SERVERFAULT y deja la operación detenida.
+            if (PuedeSerTrayecto(objeto))
             {
-                Effect efecto = objeto.Effects[i];
-                if (efecto.Type != cdrEffectType.cdrControlPath) continue;
-                Effects asociados = efecto.ControlPath.Effects;
-                for (int j = 1; j <= asociados.Count; j++)
+                Effects efectos = null;
+                int cantidad = 0;
+                try { efectos = objeto.Effects; cantidad = efectos.Count; }
+                catch (COMException ex)
                 {
-                    Effect asociado = asociados[j];
-                    if (asociado.Type == cdrEffectType.cdrTextOnPath)
-                        ReemplazarVariables(asociado.TextOnPath.Text, destino, visitados);
+                    RegistroDiagnostico.Guardar(ex, "Advertencia: no se pudieron leer los efectos de " +
+                        objeto.Type + " '" + ObtenerNombreSeguro(objeto) + "'. Se omiten.");
+                    cantidad = 0;
+                }
+                for (int i = 1; i <= cantidad; i++)
+                {
+                    Effect efecto = efectos[i];
+                    if (efecto.Type != cdrEffectType.cdrControlPath) continue;
+                    Effects asociados = efecto.ControlPath.Effects;
+                    for (int j = 1; j <= asociados.Count; j++)
+                    {
+                        Effect asociado = asociados[j];
+                        if (asociado.Type == cdrEffectType.cdrTextOnPath)
+                            ReemplazarVariables(asociado.TextOnPath.Text, destino, visitados);
+                    }
                 }
             }
 
@@ -628,6 +675,20 @@ namespace TithorAutomation.Servicios
                 Shapes contenido = objeto.PowerClip.Shapes;
                 for (int i = 1; i <= contenido.Count; i++)
                     ReemplazarVariables(contenido[i], destino, visitados);
+            }
+        }
+
+        private static bool PuedeSerTrayecto(Shape objeto)
+        {
+            switch (objeto.Type)
+            {
+                case cdrShapeType.cdrCurveShape:
+                case cdrShapeType.cdrRectangleShape:
+                case cdrShapeType.cdrEllipseShape:
+                case cdrShapeType.cdrPolygonShape:
+                    return objeto.PowerClip == null;
+                default:
+                    return false;
             }
         }
 

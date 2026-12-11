@@ -151,13 +151,8 @@ namespace TithorAutomation
                     x.Talla + ":" +
                     x.Estado + ":" +
                     x.TieneContenido + ":" +
-                    (x.Contenedor == null
-                        ? ""
-                        : x.Contenedor.StaticID + ":" +
-                          x.Contenedor.SizeWidth.ToString("R", CultureInfo.InvariantCulture) + ":" +
-                          x.Contenedor.SizeHeight.ToString("R", CultureInfo.InvariantCulture) + ":" +
-                          x.Contenedor.CenterX.ToString("R", CultureInfo.InvariantCulture) + ":" +
-                          x.Contenedor.CenterY.ToString("R", CultureInfo.InvariantCulture)))
+                    // Leído al analizar: no vuelve a preguntar a CorelDRAW.
+                    (x.HuellaContenedor ?? ""))
                 .OrderBy(x => x));
             }
 
@@ -501,6 +496,8 @@ namespace TithorAutomation
                         { errores.Add("La capa del diseño " + nombre + " está duplicada en el documento."); continue; }
 
                     VGCore.Layer capa = capas[diseno.Key][0];
+                    lblEstadoEscalar.Text = "Validando diseño " + nombre + "...";
+                    lblEstadoEscalar.Refresh();
                     var referencias = new Dictionary<string, List<VGCore.Shape>>(StringComparer.OrdinalIgnoreCase);
                     // Cada hijo directo es una pieza; no buscar dentro de su contenido.
                     for (int i = 1; i <= capa.Shapes.Count; i++)
@@ -531,11 +528,13 @@ namespace TithorAutomation
                             errores.Add(contexto + ": " + string.Join(", ", tarea.Destinos.Where(x => x.Estado != "Listo").Select(x => x.Estado).Distinct()));
                         if (!tareasAplicar.Contains(tarea)) continue;
                         var destinos = tarea.Destinos.Where(x => reemplazar || !x.TieneContenido).ToList();
-                        try { escalador.Validar(referencia, destinos, reemplazar); }
+                        try { escalador.Validar(referencia, destinos, reemplazar, false); } // diseño y moldes en capas distintas
                         catch (Exception ex) { errores.Add(contexto + ": " + ex.Message); }
                         }
                     }
 
+                lblEstadoEscalar.Text = "Validación terminada.";
+                lblEstadoEscalar.Refresh();
                 if (errores.Count > 0)
                     throw new InvalidOperationException("No se modificó ningún molde. Revise el pedido:\n\n• " + string.Join("\n• ", errores.Distinct()));
 
@@ -591,9 +590,8 @@ namespace TithorAutomation
                 MostrarProgresoOperacion(prgEscalar, 1, 1);
                 lblEstadoEscalar.Text = "Pedido completado. Se procesaron " + destinosProcesados + " destinos.";
 
-                Activate();
-                BringToFront();
-                MessageBox.Show(this,
+                if (!IsDisposed) { Activate(); BringToFront(); }
+                MessageBox.Show(IsDisposed ? null : this,
                     "Terminó de aplicar todos los diseños por capas.\n\nDiseños: " + tareasAplicar.Select(x => AnalizadorMasterCorel.NormalizarCodigo(x.Diseno)).Distinct().Count() +
                     "\nPartes procesadas: " + tareasProcesadas +
                     "\nDestinos procesados: " + destinosProcesados +
@@ -602,19 +600,26 @@ namespace TithorAutomation
                 }
             catch (Exception ex)
                 {
-                MostrarProgresoOperacion(prgEscalar, 0, 1);
-                lblEstadoEscalar.Text = tareasProcesadas > 0
-                    ? "Lote pausado después de " + tareasProcesadas + " partes. Corrija el error y continúe."
-                    : "Lote detenido. Corrija las referencias y vuelva a aplicar.";
-                MessageBox.Show(this, ex.Message, "Escalar por lote", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (!IsDisposed)
+                    {
+                    MostrarProgresoOperacion(prgEscalar, 0, 1);
+                    lblEstadoEscalar.Text = tareasProcesadas > 0
+                        ? "Lote pausado después de " + tareasProcesadas + " partes. Corrija el error y continúe."
+                        : "Lote detenido. Corrija las referencias y vuelva a aplicar.";
+                    }
+                // Si Corel se cae, la ventana puede quedar cerrada antes de avisar.
+                MessageBox.Show(IsDisposed ? null : this, ex.Message, "Escalar por lote", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             finally
                 {
-                UseWaitCursor = false;
-                Cursor = Cursors.Default;
-                btnAnalizarEscalar.Enabled = true;
-                chkReemplazoPorLote.Enabled = true;
-                btnAplicarEscalar.Enabled = tareasEscalar.Count > 0;
+                if (!IsDisposed)
+                    {
+                    UseWaitCursor = false;
+                    Cursor = Cursors.Default;
+                    btnAnalizarEscalar.Enabled = true;
+                    chkReemplazoPorLote.Enabled = true;
+                    btnAplicarEscalar.Enabled = tareasEscalar.Count > 0;
+                    }
                 }
             }
 
