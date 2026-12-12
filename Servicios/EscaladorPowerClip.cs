@@ -868,91 +868,133 @@ namespace TithorAutomation.Servicios
 
         // Rectángulo sin borde que extiende hacia abajo el color del diseño que queda justo encima.
         // Se nombra TITHOR_DISENO_ para que "Reemplazar contenido" lo elimine junto con el diseño.
-        // Candidatos de color leídos una sola vez del diseño original (coordenadas del diseño).
-        private sealed class CandidatoColor
-        {
-            public Shape Objeto;
-            public Color Color;
-            public double Izq, Der, Abajo, Arriba;
-        }
-
+        // Color de la franja, leído una sola vez por diseño base.
         private sealed class PlanFranja
         {
-            public List<CandidatoColor> Candidatos = new List<CandidatoColor>();
-            public Color MasBajo;
+            public Color Color;
             public string Diagnostico;
         }
 
+        private struct Recuadro
+        {
+            public double Izq, Der, Abajo, Arriba;
+            public bool Vacio => Der <= Izq || Arriba <= Abajo;
+            public Recuadro Recortar(Recuadro otro) => new Recuadro
+            {
+                Izq = Math.Max(Izq, otro.Izq), Der = Math.Min(Der, otro.Der),
+                Abajo = Math.Max(Abajo, otro.Abajo), Arriba = Math.Min(Arriba, otro.Arriba)
+            };
+        }
+
+        private static bool LeerRecuadro(Shape objeto, out Recuadro r)
+        {
+            r = new Recuadro();
+            try
+            {
+                r.Izq = objeto.LeftX; r.Der = objeto.RightX;
+                r.Abajo = objeto.BottomY; r.Arriba = objeto.TopY;
+                return true;
+            }
+            catch (COMException) { return false; }
+        }
+
+        private sealed class BusquedaColor
+        {
+            public Color Color;
+            public double Abajo = double.MaxValue;
+            public int ConRelleno;
+            public int FueraDelMarco;
+            public Dictionary<string, int> Tipos = new Dictionary<string, int>(StringComparer.Ordinal);
+        }
+
+        // Color del objeto con relleno que queda más abajo dentro del PowerClip,
+        // contando solo la parte visible (recortada por el marco). Así no gana un
+        // objeto que sobresale del marco y no se ve. Empate: el que está encima
+        // en el apilado, que es el que se ve (un fondo blanco detrás pierde).
         private PlanFranja CrearPlanFranja(Shape diseno)
         {
-            var objetos = new List<CandidatoColor>();
-            var tipos = new Dictionary<string, int>(StringComparer.Ordinal);
+            var busqueda = new BusquedaColor();
+            Recuadro marco;
+            if (!LeerRecuadro(diseno, out marco))
+                marco = new Recuadro { Izq = double.MinValue, Der = double.MaxValue, Abajo = double.MinValue, Arriba = double.MaxValue };
+
             // El marco del PowerClip plantilla no se copia: solo su contenido.
             if (diseno.PowerClip != null)
             {
                 Shapes contenido = diseno.PowerClip.Shapes;
                 for (int i = 1; i <= contenido.Count; i++)
-                    RecogerObjetosConRelleno(contenido[i], objetos, tipos);
+                    BuscarObjetoMasBajo(contenido[i], marco, busqueda);
             }
             else
-                RecogerObjetosConRelleno(diseno, objetos, tipos);
+                BuscarObjetoMasBajo(diseno, marco, busqueda);
 
-            var plan = new PlanFranja();
-            plan.Diagnostico = "objetos con relleno: " + objetos.Count +
-                (tipos.Count == 0 ? "" : "; tipos encontrados: " + string.Join(", ", tipos.Select(t => t.Key + "=" + t.Value)));
-
-            double bajoMin = double.MaxValue, anchoMax = 0;
-            foreach (CandidatoColor candidato in objetos)
+            return new PlanFranja
             {
-                Shape objeto = candidato.Objeto;
-                try
-                {
-                    candidato.Izq = objeto.LeftX; candidato.Der = objeto.RightX;
-                    candidato.Abajo = objeto.BottomY; candidato.Arriba = objeto.TopY;
-                }
-                catch (COMException) { continue; }
-                plan.Candidatos.Add(candidato);
-                double ancho = candidato.Der - candidato.Izq;
-                // Empate de 0,01 unidades: preferir el más ancho.
-                if (candidato.Abajo < bajoMin - 0.01 || (Math.Abs(candidato.Abajo - bajoMin) <= 0.01 && ancho > anchoMax))
-                {
-                    plan.MasBajo = candidato.Color; bajoMin = candidato.Abajo; anchoMax = ancho;
-                }
-            }
-            return plan;
+                Color = busqueda.Color,
+                Diagnostico = "objetos con relleno: " + busqueda.ConRelleno +
+                    "; fuera del marco: " + busqueda.FueraDelMarco +
+                    (busqueda.Tipos.Count == 0 ? "" : "; tipos encontrados: " + string.Join(", ", busqueda.Tipos.Select(t => t.Key + "=" + t.Value)))
+            };
         }
 
-        // Elige el color que se extiende hacia la franja (x, y en coordenadas del diseño original):
-        // 1) el objeto con relleno más arriba en el apilado que pasa por el punto (geometría real);
-        // 2) si no, el que pasa por el punto según su recuadro;
-        // 3) si nada llega al punto, el objeto con relleno que baja más (el borde inferior del diseño).
-        private static Color BuscarColorEncima(PlanFranja plan, double x, double y)
+        // Recorre de arriba hacia abajo en el apilado (Shapes[1] es el de encima). Omite textos.
+        private void BuscarObjetoMasBajo(Shape objeto, Recuadro recorte, BusquedaColor busqueda)
         {
-            CandidatoColor porRecuadro = null;
-            foreach (CandidatoColor c in plan.Candidatos)
+            if (objeto == null) return;
+            cdrShapeType tipoObjeto = objeto.Type;
+            if (tipoObjeto == cdrShapeType.cdrTextShape) return;
+
+            if (tipoObjeto == cdrShapeType.cdrGroupShape && objeto.PowerClip == null)
             {
-                if (x < c.Izq || x > c.Der || y < c.Abajo || y > c.Arriba) continue;
-                if (PuntoDentroDeForma(c.Objeto, x, y)) return c.Color;
-                if (porRecuadro == null) porRecuadro = c;
+                Shapes hijos = objeto.Shapes;
+                for (int i = 1; i <= hijos.Count; i++)
+                    BuscarObjetoMasBajo(hijos[i], recorte, busqueda);
+                return;
             }
-            return porRecuadro != null ? porRecuadro.Color : plan.MasBajo;
+
+            Recuadro propio;
+            if (!LeerRecuadro(objeto, out propio)) return;
+            Recuadro visible = propio.Recortar(recorte);
+
+            // El contenido de un PowerClip anidado está encima de su marco y recortado por él.
+            if (objeto.PowerClip != null && !visible.Vacio)
+            {
+                Shapes contenido = objeto.PowerClip.Shapes;
+                for (int i = 1; i <= contenido.Count; i++)
+                    BuscarObjetoMasBajo(contenido[i], visible, busqueda);
+            }
+
+            string tipo;
+            try { tipo = objeto.Fill.Type.ToString(); }
+            catch (COMException) { return; }
+            int cuenta;
+            busqueda.Tipos.TryGetValue(tipo, out cuenta);
+            busqueda.Tipos[tipo] = cuenta + 1;
+
+            Color color = ColorDeRelleno(objeto);
+            if (color == null) return;
+            busqueda.ConRelleno++;
+            if (visible.Vacio) { busqueda.FueraDelMarco++; return; }
+
+            // Solo gana si está claramente más abajo (0,01 unidades); en empate queda el de encima.
+            if (visible.Abajo < busqueda.Abajo - 0.01)
+            {
+                busqueda.Abajo = visible.Abajo;
+                busqueda.Color = color;
+            }
         }
 
-        // Rectángulo sin borde que extiende hacia abajo el color del diseño que queda justo encima.
+        // Rectángulo sin borde que extiende hacia abajo el color del diseño.
         // Se nombra TITHOR_DISENO_ para que "Reemplazar contenido" lo elimine junto con el diseño.
-        // (xDiseno, yDiseno): el punto de muestreo ya llevado a coordenadas del diseño original.
-        private void CrearFranjaInferior(Shape contenedor, PlanFranja plan, Func<double, double, double[]> aDiseno,
-            string pieza, double franja, double margen)
+        private void CrearFranjaInferior(Shape contenedor, PlanFranja plan, string pieza, double franja, double margen)
             {
+            if (plan.Color == null)
+                throw new InvalidOperationException("El diseño no tiene objetos visibles con color plano o degradado para extender en la franja de " +
+                    AltoFranjaBaseMm + " mm (" + plan.Diagnostico + ").");
+
             double baseY = contenedor.CenterY - contenedor.SizeHeight / 2.0;
             double ancho = contenedor.SizeWidth;
             double centroX = contenedor.CenterX;
-            double[] punto = aDiseno(centroX, baseY + franja + margen);
-            Color color = BuscarColorEncima(plan, punto[0], punto[1]);
-
-            if (color == null)
-                throw new InvalidOperationException("El diseño no tiene objetos con color plano o degradado para extender en la franja de " +
-                    AltoFranjaBaseMm + " mm (" + plan.Diagnostico + ").");
 
             // El margen cubre el borde del molde y queda oculto bajo el diseño.
             Shape rectangulo = contenedor.Layer.CreateRectangle2(
@@ -961,7 +1003,7 @@ namespace TithorAutomation.Servicios
                 ancho + 2.0 * margen,
                 franja + 2.0 * margen);
             rectangulo.Outline.SetNoOutline();
-            rectangulo.Fill.ApplyUniformFill(color);
+            rectangulo.Fill.ApplyUniformFill(plan.Color);
             rectangulo.Name = "TITHOR_DISENO_FRANJA_" + (pieza ?? string.Empty).Replace(' ', '_');
 
             double rectX = rectangulo.CenterX;
@@ -970,43 +1012,6 @@ namespace TithorAutomation.Servicios
             rectangulo.CenterX = rectX;
             rectangulo.CenterY = rectY;
             rectangulo.OrderToBack();
-            }
-
-        // Recorre grupos y PowerClips de arriba hacia abajo en el apilado. Omite textos (nombre y número).
-        private void RecogerObjetosConRelleno(Shape objeto, List<CandidatoColor> salida, Dictionary<string, int> tipos)
-            {
-            if (objeto == null) return;
-
-            if (objeto.PowerClip != null)
-                {
-                Shapes contenido = objeto.PowerClip.Shapes;
-                for (int i = 1; i <= contenido.Count; i++)
-                    RecogerObjetosConRelleno(contenido[i], salida, tipos);
-                }
-            else if (objeto.Type == cdrShapeType.cdrGroupShape)
-                {
-                for (int i = 1; i <= objeto.Shapes.Count; i++)
-                    RecogerObjetosConRelleno(objeto.Shapes[i], salida, tipos);
-                return;
-                }
-
-            if (objeto.Type == cdrShapeType.cdrTextShape) return;
-
-            string tipo;
-            try { tipo = objeto.Fill.Type.ToString(); }
-            catch (COMException) { return; }
-            int cuenta;
-            tipos.TryGetValue(tipo, out cuenta);
-            tipos[tipo] = cuenta + 1;
-
-            Color color = ColorDeRelleno(objeto);
-            if (color != null) salida.Add(new CandidatoColor { Objeto = objeto, Color = color });
-            }
-
-        private static bool PuntoDentroDeForma(Shape objeto, double x, double y)
-            {
-            try { return objeto.IsOnShape(x, y) != cdrPositionOfPointOverShape.cdrOutsideShape; }
-            catch (COMException) { return false; }
             }
 
         private static Color ColorDeRelleno(Shape objeto)
@@ -1141,16 +1146,10 @@ namespace TithorAutomation.Servicios
                         double centroFinalX = centroX;
                         double centroFinalY = bordeContenedorY +
                             (alinearBase ? altoFinal / 2.0 : -altoFinal / 2.0);
-                        double copiaX = 0, copiaY = 0, copiaAncho = 0, copiaAlto = 0;
-                        if (disenoEsPowerClip || franja > 0)
-                            {
-                            copiaX = copia.CenterX; copiaY = copia.CenterY;
-                            copiaAncho = copia.SizeWidth; copiaAlto = copia.SizeHeight;
-                            }
                         if (disenoEsPowerClip)
                             {
-                            centroFinalX += (copiaX - centroDisenoX) * factorEscala;
-                            centroFinalY = bordeContenedorY + (copiaY - bordeDisenoY) * factorEscala;
+                            centroFinalX += (copia.CenterX - centroDisenoX) * factorEscala;
+                            centroFinalY = bordeContenedorY + (copia.CenterY - bordeDisenoY) * factorEscala;
                             }
 
                         etapa = "Eliminando el diseño anterior";
@@ -1188,13 +1187,7 @@ namespace TithorAutomation.Servicios
                             {
                             etapa = "Creando la franja inferior de " + AltoFranjaBaseMm + " mm";
                             if (planFranja == null) planFranja = ObtenerPlanFranja(diseno);
-                            // La copia escalada y el diseño original se relacionan por centro y escala.
-                            double escalaX = (disenoEsPowerClip ? copiaAncho * factorEscala : anchoFinal) / copiaAncho;
-                            double escalaY = (disenoEsPowerClip ? copiaAlto * factorEscala : altoFinal) / copiaAlto;
-                            double finalX = centroFinalX, finalY = centroFinalY;
-                            CrearFranjaInferior(contenedor, planFranja,
-                                (px, py) => new[] { copiaX + (px - finalX) / escalaX, copiaY + (py - finalY) / escalaY },
-                                destino.Pieza, franja, margenFranja);
+                            CrearFranjaInferior(contenedor, planFranja, destino.Pieza, franja, margenFranja);
                             }
                         int procesados = indiceDestino + 1;
 
