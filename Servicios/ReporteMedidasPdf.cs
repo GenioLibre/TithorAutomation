@@ -7,70 +7,211 @@ using TithorAutomation.Modelos;
 
 namespace TithorAutomation.Servicios
     {
-    // Genera un PDF sencillo con el ancho y alto de cada pieza, agrupado por molde.
-    // Escribe el PDF a mano (texto Helvetica) para no depender de librerías externas.
+    // Genera un PDF con el ancho y alto de cada pieza, agrupado por capa y molde.
+    // Escribe el PDF a mano (Helvetica) para no depender de librerías externas.
     public class ReporteMedidasPdf
         {
         private const double AnchoPagina = 595;   // A4 en puntos
         private const double AltoPagina = 842;
-        private const double Margen = 50;
+        private const double Margen = 40;
+        private const double MargenInferior = 50;
+        private const double AltoFila = 18;
+
+        // Columnas de la tabla (los números se alinean a la derecha).
+        private const double ColumnaPieza = Margen + 12;
+        private const double ColumnaAncho = 430;
+        private const double ColumnaAlto = AnchoPagina - Margen - 12;
+
+        // Colores de la marca (los mismos de la aplicación).
+        private static readonly double[] Azul = { 44 / 255.0, 48 / 255.0, 82 / 255.0 };
+        private static readonly double[] Amarillo = { 250 / 255.0, 216 / 255.0, 68 / 255.0 };
+        private static readonly double[] Blanco = { 1, 1, 1 };
+        private static readonly double[] GrisTexto = { 0.45, 0.46, 0.52 };
+        private static readonly double[] GrisCabecera = { 0.92, 0.925, 0.95 };
+        private static readonly double[] GrisCebra = { 0.97, 0.97, 0.98 };
+        private static readonly double[] GrisLinea = { 0.85, 0.86, 0.9 };
 
         private static readonly Encoding Ansi = Encoding.GetEncoding(1252);
 
         private readonly List<StringBuilder> paginas = new List<StringBuilder>();
         private StringBuilder paginaActual;
         private double y;
+        private string nombreProducto;
 
         public static void Generar(string rutaPdf, string nombreProducto, IList<Molde> moldes)
             {
             new ReporteMedidasPdf().Construir(rutaPdf, nombreProducto, moldes);
             }
 
-        private void Construir(string rutaPdf, string nombreProducto, IList<Molde> moldes)
+        private void Construir(string rutaPdf, string producto, IList<Molde> moldes)
             {
-            NuevaPagina();
-
-            Escribir(nombreProducto, Margen, 18, true);
-            y -= 8;
+            nombreProducto = string.IsNullOrWhiteSpace(producto) ? "Producto" : producto.Trim();
+            NuevaPagina(true);
 
             string capaAnterior = null;
             string grupoAnterior = null;
+            int fila = 0;
+            int piezas = 0;
 
-            foreach (Molde molde in OrdenarPorCapa(moldes))
+            List<Molde> lista = OrdenarPorCapa(moldes);
+
+            for (int i = 0; i < lista.Count; i++)
                 {
-                if (molde == null || molde.AnchoCm <= 0 || molde.AltoCm <= 0)
-                    continue;
+                Molde molde = lista[i];
 
-                string capa = string.IsNullOrWhiteSpace(molde.Capa) ? "(sin capa)" : molde.Capa;
-                string grupo = string.IsNullOrWhiteSpace(molde.Grupo) ? "(sin grupo)" : molde.Grupo;
+                string capa = string.IsNullOrWhiteSpace(molde.Capa) ? "Sin capa" : molde.Capa.Trim();
+                string grupo = string.IsNullOrWhiteSpace(molde.Grupo) ? "Sin grupo" : molde.Grupo.Trim();
+                string pieza = string.IsNullOrWhiteSpace(molde.Pieza) ? molde.NombreObjeto : molde.Pieza;
 
-                // Cada capa (camiseta varón, dama, raglan...) es un bloque propio.
                 if (!string.Equals(capa, capaAnterior, StringComparison.OrdinalIgnoreCase))
                     {
-                    y -= 14;
-                    Escribir(capa, Margen, 15, true);
+                    // Título de capa + molde + cabecera + una fila deben caber juntos.
+                    if (y - (38 + AltoGrupo(lista, i)) < MargenInferior)
+                        NuevaPagina(false);
+
+                    DibujarCapa(capa, false);
                     capaAnterior = capa;
                     grupoAnterior = null;
                     }
 
                 if (!string.Equals(grupo, grupoAnterior, StringComparison.OrdinalIgnoreCase))
                     {
-                    y -= 6;
-                    Escribir(grupo, Margen + 15, 12, true);
+                    // Si el molde entero cabe en una página nueva, no se parte.
+                    if (y - AltoGrupo(lista, i) < MargenInferior)
+                        {
+                        NuevaPagina(false);
+                        DibujarCapa(capa, true);
+                        }
+
+                    DibujarGrupo(grupo);
                     grupoAnterior = grupo;
+                    fila = 0;
                     }
 
-                string pieza = string.IsNullOrWhiteSpace(molde.Pieza) ? molde.NombreObjeto : molde.Pieza;
+                if (y - AltoFila < MargenInferior)
+                    {
+                    NuevaPagina(false);
+                    DibujarCapa(capa, true);
+                    DibujarGrupo(grupo);
+                    fila = 0;
+                    }
 
-                Escribir(
-                    pieza + "   " + Cm(molde.AnchoCm) + " x " + Cm(molde.AltoCm),
-                    Margen + 30,
-                    11,
-                    false
-                );
+                DibujarFila(pieza, molde.AnchoCm, molde.AltoCm, fila++);
+                piezas++;
                 }
 
+            if (piezas == 0)
+                {
+                y -= 30;
+                Texto("No se encontraron piezas con medidas en el archivo Master.", Margen, y, 11, false, GrisTexto);
+                }
+
+            DibujarPies();
             GuardarPdf(rutaPdf);
+            }
+
+        // ---------- Bloques del diseño ----------
+
+        private void NuevaPagina(bool primera)
+            {
+            paginaActual = new StringBuilder();
+            paginas.Add(paginaActual);
+
+            if (primera)
+                {
+                // Cabecera grande con el nombre del producto.
+                Rect(0, AltoPagina - 96, AnchoPagina, 96, Azul);
+                Rect(0, AltoPagina - 100, AnchoPagina, 4, Amarillo);
+                Texto("MEDIDAS DE MOLDES", Margen, AltoPagina - 38, 9, true, Amarillo);
+                Texto(nombreProducto, Margen, AltoPagina - 70, 24, true, Blanco);
+
+                string fecha = DateTime.Now.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+                TextoDerecha(fecha, AnchoPagina - Margen, AltoPagina - 38, 9, false, Blanco);
+
+                y = AltoPagina - 116;
+                }
+            else
+                {
+                // Cabecera fina en las páginas siguientes.
+                Rect(0, AltoPagina - 34, AnchoPagina, 34, Azul);
+                Rect(0, AltoPagina - 36, AnchoPagina, 2, Amarillo);
+                Texto(nombreProducto, Margen, AltoPagina - 22, 11, true, Blanco);
+                TextoDerecha("MEDIDAS DE MOLDES", AnchoPagina - Margen, AltoPagina - 22, 8, true, Amarillo);
+
+                y = AltoPagina - 46;
+                }
+            }
+
+        private void DibujarCapa(string capa, bool continuacion)
+            {
+            y -= 14;
+            Rect(Margen, y - 24, AnchoPagina - Margen * 2, 24, Azul);
+            Rect(Margen, y - 24, 5, 24, Amarillo);
+
+            string titulo = capa.ToUpper(CultureInfo.CurrentCulture) + (continuacion ? "  (continuación)" : string.Empty);
+            Texto(titulo, Margen + 16, y - 16, 11, true, Blanco);
+
+            y -= 24;
+            }
+
+        private void DibujarGrupo(string grupo)
+            {
+            y -= 8;
+            Texto(grupo, Margen + 4, y - 11, 11, true, Azul);
+            y -= 16;
+
+            // Cabecera de la tabla.
+            Rect(Margen, y - AltoFila, AnchoPagina - Margen * 2, AltoFila, GrisCabecera);
+            Texto("PIEZA", ColumnaPieza, y - 12, 8, true, GrisTexto);
+            TextoDerecha("ANCHO", ColumnaAncho, y - 12, 8, true, GrisTexto);
+            TextoDerecha("ALTO", ColumnaAlto, y - 12, 8, true, GrisTexto);
+            y -= AltoFila;
+            }
+
+        private void DibujarFila(string pieza, double ancho, double alto, int indice)
+            {
+            if (indice % 2 == 1)
+                Rect(Margen, y - AltoFila, AnchoPagina - Margen * 2, AltoFila, GrisCebra);
+
+            Texto(pieza ?? string.Empty, ColumnaPieza, y - 12.5, 10, false, Azul);
+            TextoDerecha(Cm(ancho), ColumnaAncho, y - 12.5, 10, false, Azul);
+            TextoDerecha(Cm(alto), ColumnaAlto, y - 12.5, 10, false, Azul);
+
+            y -= AltoFila;
+            Linea(Margen, y, AnchoPagina - Margen, y, GrisLinea);
+            }
+
+        private void DibujarPies()
+            {
+            for (int i = 0; i < paginas.Count; i++)
+                {
+                paginaActual = paginas[i];
+                Linea(Margen, 34, AnchoPagina - Margen, 34, GrisLinea);
+                Texto("Tithor Automation", Margen, 22, 8, false, GrisTexto);
+                TextoDerecha("Página " + (i + 1) + " de " + paginas.Count, AnchoPagina - Margen, 22, 8, false, GrisTexto);
+                }
+            }
+
+        // ---------- Datos ----------
+
+        // Alto del título del molde + cabecera + todas sus filas (máximo una página).
+        private static double AltoGrupo(List<Molde> lista, int inicio)
+            {
+            int filas = 0;
+
+            for (int i = inicio; i < lista.Count; i++)
+                {
+                if (!string.Equals(lista[i].Capa, lista[inicio].Capa, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(lista[i].Grupo, lista[inicio].Grupo, StringComparison.OrdinalIgnoreCase))
+                    break;
+
+                filas++;
+                }
+
+            double alto = 24 + AltoFila * (filas + 1);
+            double maximo = AltoPagina - 46 - MargenInferior - 38;
+
+            return Math.Min(alto, maximo);
             }
 
         // Junta las piezas de la misma capa aunque estén en varias páginas,
@@ -83,7 +224,7 @@ namespace TithorAutomation.Servicios
 
             foreach (Molde molde in moldes)
                 {
-                if (molde == null)
+                if (molde == null || molde.AnchoCm <= 0 || molde.AltoCm <= 0)
                     continue;
 
                 string capa = (molde.Capa ?? string.Empty).Trim();
@@ -110,31 +251,70 @@ namespace TithorAutomation.Servicios
             return valor.ToString("0.0", CultureInfo.CurrentCulture) + " cm";
             }
 
-        private void NuevaPagina()
+        // ---------- Primitivas PDF ----------
+
+        private void Rect(double x, double yBase, double ancho, double alto, double[] color)
             {
-            paginaActual = new StringBuilder();
-            paginas.Add(paginaActual);
-            y = AltoPagina - Margen;
+            paginaActual.Append(Color(color)).Append(" rg ")
+                .Append(Num(x)).Append(' ').Append(Num(yBase)).Append(' ')
+                .Append(Num(ancho)).Append(' ').Append(Num(alto)).Append(" re f\n");
             }
 
-        private void Escribir(string texto, double x, double tamano, bool negrita)
+        private void Linea(double x1, double y1, double x2, double y2, double[] color)
             {
-            if (y - tamano < Margen)
-                NuevaPagina();
+            paginaActual.Append(Color(color)).Append(" RG 0.5 w ")
+                .Append(Num(x1)).Append(' ').Append(Num(y1)).Append(" m ")
+                .Append(Num(x2)).Append(' ').Append(Num(y2)).Append(" l S\n");
+            }
 
-            y -= tamano + 4;
-
-            paginaActual.Append("BT /")
+        private void Texto(string texto, double x, double yBase, double tamano, bool negrita, double[] color)
+            {
+            paginaActual.Append("BT ").Append(Color(color)).Append(" rg /")
                 .Append(negrita ? "F2 " : "F1 ")
                 .Append(Num(tamano)).Append(" Tf ")
-                .Append(Num(x)).Append(' ').Append(Num(y)).Append(" Td (")
+                .Append(Num(x)).Append(' ').Append(Num(yBase)).Append(" Td (")
                 .Append(Escapar(texto ?? string.Empty))
                 .Append(") Tj ET\n");
             }
 
+        private void TextoDerecha(string texto, double xDerecha, double yBase, double tamano, bool negrita, double[] color)
+            {
+            Texto(texto, xDerecha - AnchoTexto(texto, tamano, negrita), yBase, tamano, negrita, color);
+            }
+
+        // Anchos de Helvetica (1/1000 de em) para los caracteres 32..126.
+        private static readonly int[] AnchosHelvetica =
+            {
+            278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+            556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+            1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+            667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+            333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+            556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584
+            };
+
+        private static double AnchoTexto(string texto, double tamano, bool negrita)
+            {
+            double total = 0;
+
+            foreach (char c in texto ?? string.Empty)
+                {
+                int indice = c - 32;
+                total += indice >= 0 && indice < AnchosHelvetica.Length ? AnchosHelvetica[indice] : 556;
+                }
+
+            // La negrita es algo más ancha; basta una aproximación para alinear a la derecha.
+            return total * tamano / 1000.0 * (negrita ? 1.08 : 1.0);
+            }
+
+        private static string Color(double[] color)
+            {
+            return Num(color[0]) + " " + Num(color[1]) + " " + Num(color[2]);
+            }
+
         private static string Num(double valor)
             {
-            return valor.ToString("0.##", CultureInfo.InvariantCulture);
+            return valor.ToString("0.###", CultureInfo.InvariantCulture);
             }
 
         private static string Escapar(string texto)
