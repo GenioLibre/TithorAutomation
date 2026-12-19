@@ -9,6 +9,9 @@ namespace TithorAutomation.Servicios
     {
     public class AnalizadorMasterCorel
         {
+        private VGCore.Application corelActual;
+        private VGCore.cdrUnit unidadDocumento;
+
         public List<Molde> Analizar(VGCore.Application corelApp, string rutaArchivo)
             {
             if (corelApp == null)
@@ -30,6 +33,9 @@ namespace TithorAutomation.Servicios
                     documento = corelApp.OpenDocument(rutaArchivo);
                     cerrarAlFinal = true;
                     }
+
+                corelActual = corelApp;
+                unidadDocumento = documento.Unit;
 
                 for (int numeroPagina = 1; numeroPagina <= documento.Pages.Count; numeroPagina++)
                     {
@@ -179,6 +185,9 @@ namespace TithorAutomation.Servicios
 
             return new Molde
                 {
+                Grupo = nombreGrupo,
+                AnchoCm = MedirCm(objeto, true),
+                AltoCm = MedirCm(objeto, false),
                 Codigo = CrearCodigoEstructural(nombreCapa, codigoGrupo, codigoElemento),
                 NombreObjeto = nombreElemento,
                 Pieza = ConvertirCodigoATexto(codigoPieza),
@@ -198,6 +207,23 @@ namespace TithorAutomation.Servicios
                     nombreCapa +
                     "."
                 };
+            }
+        private double MedirCm(VGCore.Shape objeto, bool ancho)
+            {
+            try
+                {
+                double valor = ancho ? objeto.SizeWidth : objeto.SizeHeight;
+
+                return corelActual.ConvertUnits(
+                    valor,
+                    unidadDocumento,
+                    VGCore.cdrUnit.cdrCentimeter
+                );
+                }
+            catch
+                {
+                return 0;
+                }
             }
         private Molde CrearMoldeInvalido(string codigo, string nombreObjeto, string talla, int pagina, string capa, int indice, string observacion)
             {

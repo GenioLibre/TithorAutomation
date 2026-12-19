@@ -38,6 +38,14 @@ namespace TithorAutomation.Modelos
         // No se almacena en SQLite.
         public string Observacion { get; set; }
 
+        // Nombre del grupo molde_ en Corel. No se almacena en SQLite.
+        public string Grupo { get; set; }
+
+        // Medidas de la pieza en centímetros. No se almacenan en SQLite.
+        public double AnchoCm { get; set; }
+
+        public double AltoCm { get; set; }
+
         public bool EsValido
             {
             get

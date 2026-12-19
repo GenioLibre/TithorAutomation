@@ -130,6 +130,7 @@ namespace TithorAutomation
             this.prgAnalisisMaster = new System.Windows.Forms.ProgressBar();
             this.btnAnalizarMaster = new System.Windows.Forms.Button();
             this.btnSincronizarMaster = new System.Windows.Forms.Button();
+            this.btnPdfMedidas = new System.Windows.Forms.Button();
             this.pnlEstadoArchivoMaster = new System.Windows.Forms.Panel();
             this.lblUltimoAnalisisMaster = new System.Windows.Forms.Label();
             this.lblCantidadMoldesMaster = new System.Windows.Forms.Label();
@@ -1292,6 +1293,7 @@ namespace TithorAutomation
             this.grpArchivoMaster.Controls.Add(this.prgAnalisisMaster);
             this.grpArchivoMaster.Controls.Add(this.btnAnalizarMaster);
             this.grpArchivoMaster.Controls.Add(this.btnSincronizarMaster);
+            this.grpArchivoMaster.Controls.Add(this.btnPdfMedidas);
             this.grpArchivoMaster.Controls.Add(this.pnlEstadoArchivoMaster);
             this.grpArchivoMaster.Controls.Add(this.btnAbrirUbicacionMaster);
             this.grpArchivoMaster.Controls.Add(this.btnSeleccionarMaster);
@@ -1323,7 +1325,7 @@ namespace TithorAutomation
             this.prgAnalisisMaster.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(250)))), ((int)(((byte)(216)))), ((int)(((byte)(68)))));
             this.prgAnalisisMaster.Location = new System.Drawing.Point(7, 180);
             this.prgAnalisisMaster.Name = "prgAnalisisMaster";
-            this.prgAnalisisMaster.Size = new System.Drawing.Size(554, 23);
+            this.prgAnalisisMaster.Size = new System.Drawing.Size(418, 23);
             this.prgAnalisisMaster.TabIndex = 31;
             this.prgAnalisisMaster.Visible = false;
             // 
@@ -1357,6 +1359,23 @@ namespace TithorAutomation
             this.btnSincronizarMaster.Text = "Sincronizar cambios";
             this.btnSincronizarMaster.UseVisualStyleBackColor = false;
             this.btnSincronizarMaster.Click += new System.EventHandler(this.btnSincronizarMaster_Click);
+            // 
+            // btnPdfMedidas
+            // 
+            this.btnPdfMedidas.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
+            this.btnPdfMedidas.BackColor = System.Drawing.Color.White;
+            this.btnPdfMedidas.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.btnPdfMedidas.Enabled = false;
+            this.btnPdfMedidas.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(44)))), ((int)(((byte)(48)))), ((int)(((byte)(82)))));
+            this.btnPdfMedidas.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.btnPdfMedidas.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(44)))), ((int)(((byte)(48)))), ((int)(((byte)(82)))));
+            this.btnPdfMedidas.Location = new System.Drawing.Point(441, 171);
+            this.btnPdfMedidas.Name = "btnPdfMedidas";
+            this.btnPdfMedidas.Size = new System.Drawing.Size(130, 40);
+            this.btnPdfMedidas.TabIndex = 30;
+            this.btnPdfMedidas.Text = "PDF medidas";
+            this.btnPdfMedidas.UseVisualStyleBackColor = false;
+            this.btnPdfMedidas.Click += new System.EventHandler(this.btnPdfMedidas_Click);
             // 
             // pnlEstadoArchivoMaster
             // 
@@ -3695,6 +3714,7 @@ namespace TithorAutomation
         private System.Windows.Forms.ProgressBar prgAnalisisMaster;
         private System.Windows.Forms.Button btnAnalizarMaster;
         private System.Windows.Forms.Button btnSincronizarMaster;
+        private System.Windows.Forms.Button btnPdfMedidas;
         private System.Windows.Forms.Panel pnlEstadoArchivoMaster;
         private System.Windows.Forms.Label lblUltimoAnalisisMaster;
         private System.Windows.Forms.Label lblCantidadMoldesMaster;

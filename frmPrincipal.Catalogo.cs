@@ -314,6 +314,7 @@ namespace TithorAutomation
 
             btnAbrirUbicacionMaster.Enabled = false;
             btnAnalizarMaster.Enabled = false;
+            btnPdfMedidas.Enabled = false;
             btnSincronizarMaster.Enabled = false;
 
             dgvCatalogoMoldes.Rows.Clear();
@@ -362,6 +363,7 @@ namespace TithorAutomation
 
             btnAbrirUbicacionMaster.Enabled = existeArchivo;
             btnAnalizarMaster.Enabled = existeArchivo;
+            btnPdfMedidas.Enabled = existeArchivo;
 
             prgAnalisisMaster.Value = 0;
             prgAnalisisMaster.Visible = false;
@@ -789,6 +791,80 @@ namespace TithorAutomation
                     File.Exists(
                         archivoMasterActual.RutaArchivo
                     );
+                }
+            }
+        private void btnPdfMedidas_Click(object sender, EventArgs e)
+            {
+            Producto producto = ObtenerProductoSeleccionado();
+
+            if (producto == null ||
+                archivoMasterActual == null ||
+                !File.Exists(archivoMasterActual.RutaArchivo))
+                {
+                MessageBox.Show(
+                    "Seleccione primero un producto con un archivo Master válido.",
+                    "Tithor Automation",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+
+                return;
+                }
+
+            string rutaPdf;
+
+            using (SaveFileDialog dialogo = new SaveFileDialog())
+                {
+                dialogo.Title = "Guardar medidas de moldes";
+                dialogo.Filter = "PDF (*.pdf)|*.pdf";
+                dialogo.FileName = "Medidas " + producto.Nombre + ".pdf";
+
+                if (dialogo.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                rutaPdf = dialogo.FileName;
+                }
+
+            bool temporizadorActivo = tmrConexionCorel.Enabled;
+            tmrConexionCorel.Stop();
+            Cursor = System.Windows.Forms.Cursors.WaitCursor;
+
+            try
+                {
+                btnPdfMedidas.Enabled = false;
+                lblProcesoMaster.Text = "Midiendo piezas en CorelDRAW...";
+                System.Windows.Forms.Application.DoEvents();
+
+                List<Molde> moldes =
+                    analizadorMaster.Analizar(
+                        ObtenerCorel(),
+                        archivoMasterActual.RutaArchivo
+                    );
+
+                ReporteMedidasPdf.Generar(rutaPdf, producto.Nombre, moldes);
+
+                lblProcesoMaster.Text = "PDF de medidas guardado.";
+                Process.Start(rutaPdf);
+                }
+            catch (Exception ex)
+                {
+                lblProcesoMaster.Text = "No se pudo crear el PDF de medidas.";
+
+                MessageBox.Show(
+                    "No se pudo crear el PDF de medidas.\n\n" + ex.Message,
+                    "Tithor Automation",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+                }
+            finally
+                {
+                Cursor = System.Windows.Forms.Cursors.Default;
+                if (temporizadorActivo) tmrConexionCorel.Start();
+
+                btnPdfMedidas.Enabled =
+                    archivoMasterActual != null &&
+                    File.Exists(archivoMasterActual.RutaArchivo);
                 }
             }
         private void CompararCatalogos(List<Molde> encontrados, List<Molde> guardados)

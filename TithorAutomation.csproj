@@ -180,6 +180,7 @@
     <Compile Include="Servicios\AcomodadorCorel.cs" />
     <Compile Include="Servicios\AnalizadorMasterCorel.cs" />
     <Compile Include="Servicios\AnalizadorMockupCorel.cs" />
+    <Compile Include="Servicios\ReporteMedidasPdf.cs" />
     <Compile Include="Servicios\EditorMockupCorel.cs" />
     <Compile Include="Servicios\AdaptadorRibMockup.cs" />
     <Compile Include="Servicios\EscaladorPowerClip.cs" />
