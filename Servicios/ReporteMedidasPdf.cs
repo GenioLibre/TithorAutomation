@@ -33,19 +33,30 @@ namespace TithorAutomation.Servicios
             Escribir(nombreProducto, Margen, 18, true);
             y -= 8;
 
+            string capaAnterior = null;
             string grupoAnterior = null;
 
-            foreach (Molde molde in moldes)
+            foreach (Molde molde in OrdenarPorCapa(moldes))
                 {
                 if (molde == null || molde.AnchoCm <= 0 || molde.AltoCm <= 0)
                     continue;
 
+                string capa = string.IsNullOrWhiteSpace(molde.Capa) ? "(sin capa)" : molde.Capa;
                 string grupo = string.IsNullOrWhiteSpace(molde.Grupo) ? "(sin grupo)" : molde.Grupo;
+
+                // Cada capa (camiseta varón, dama, raglan...) es un bloque propio.
+                if (!string.Equals(capa, capaAnterior, StringComparison.OrdinalIgnoreCase))
+                    {
+                    y -= 14;
+                    Escribir(capa, Margen, 15, true);
+                    capaAnterior = capa;
+                    grupoAnterior = null;
+                    }
 
                 if (!string.Equals(grupo, grupoAnterior, StringComparison.OrdinalIgnoreCase))
                     {
-                    y -= 10;
-                    Escribir(grupo, Margen, 13, true);
+                    y -= 6;
+                    Escribir(grupo, Margen + 15, 12, true);
                     grupoAnterior = grupo;
                     }
 
@@ -53,13 +64,45 @@ namespace TithorAutomation.Servicios
 
                 Escribir(
                     pieza + "   " + Cm(molde.AnchoCm) + " x " + Cm(molde.AltoCm),
-                    Margen + 20,
+                    Margen + 30,
                     11,
                     false
                 );
                 }
 
             GuardarPdf(rutaPdf);
+            }
+
+        // Junta las piezas de la misma capa aunque estén en varias páginas,
+        // respetando el orden en que aparecen.
+        private static List<Molde> OrdenarPorCapa(IList<Molde> moldes)
+            {
+            List<string> orden = new List<string>();
+            Dictionary<string, List<Molde>> porCapa =
+                new Dictionary<string, List<Molde>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (Molde molde in moldes)
+                {
+                if (molde == null)
+                    continue;
+
+                string capa = (molde.Capa ?? string.Empty).Trim();
+
+                if (!porCapa.ContainsKey(capa))
+                    {
+                    porCapa.Add(capa, new List<Molde>());
+                    orden.Add(capa);
+                    }
+
+                porCapa[capa].Add(molde);
+                }
+
+            List<Molde> resultado = new List<Molde>();
+
+            foreach (string capa in orden)
+                resultado.AddRange(porCapa[capa]);
+
+            return resultado;
             }
 
         private static string Cm(double valor)
