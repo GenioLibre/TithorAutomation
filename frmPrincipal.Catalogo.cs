@@ -832,14 +832,24 @@ namespace TithorAutomation
             try
                 {
                 btnPdfMedidas.Enabled = false;
-                lblProcesoMaster.Text = "Midiendo piezas en CorelDRAW...";
-                System.Windows.Forms.Application.DoEvents();
 
-                List<Molde> moldes =
-                    analizadorMaster.Analizar(
+                List<Molde> moldes;
+
+                if (AnalisisMasterVigente())
+                    {
+                    // Ya se analizó este Master y no cambió: no hace falta abrir Corel.
+                    moldes = moldesAnalizados;
+                    }
+                else
+                    {
+                    lblProcesoMaster.Text = "Midiendo piezas en CorelDRAW...";
+                    System.Windows.Forms.Application.DoEvents();
+
+                    moldes = analizadorMaster.Analizar(
                         ObtenerCorel(),
                         archivoMasterActual.RutaArchivo
                     );
+                    }
 
                 ReporteMedidasPdf.Generar(rutaPdf, producto.Nombre, moldes);
 
@@ -866,6 +876,16 @@ namespace TithorAutomation
                     archivoMasterActual != null &&
                     File.Exists(archivoMasterActual.RutaArchivo);
                 }
+            }
+        private bool AnalisisMasterVigente()
+            {
+            if (moldesAnalizados == null || moldesAnalizados.Count == 0)
+                return false;
+
+            FileInfo archivoActual = new FileInfo(archivoMasterActual.RutaArchivo);
+
+            return archivoActual.Length == tamanoMasterAnalizado &&
+                   Math.Abs((archivoActual.LastWriteTimeUtc - fechaMasterAnalizadoUtc).TotalSeconds) <= 2;
             }
         private void CompararCatalogos(List<Molde> encontrados, List<Molde> guardados)
             {

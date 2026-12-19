@@ -17,9 +17,8 @@ namespace TithorAutomation.Servicios
         private const double MargenInferior = 50;
         private const double AltoFila = 18;
 
-        // Columnas de la tabla (los números se alinean a la derecha).
+        // Columnas de la tabla.
         private const double ColumnaPieza = Margen + 12;
-        private const double ColumnaAncho = 430;
         private const double ColumnaAlto = AnchoPagina - Margen - 12;
 
         // Colores de la marca (los mismos de la aplicación).
@@ -43,68 +42,60 @@ namespace TithorAutomation.Servicios
             new ReporteMedidasPdf().Construir(rutaPdf, nombreProducto, moldes);
             }
 
+        private const double AnchoColumnaPieza = 140;
+        private const int TallasPorTabla = 6;
+
+        private static readonly double[] Rojo = { 0.78, 0.2, 0.2 };
+        private static readonly double[] RojoClaro = { 0.99, 0.93, 0.93 };
+
+        // Una fila de la tabla: una pieza con su medida en cada talla.
+        private class FilaPieza
+            {
+            public string Pieza;
+            public Dictionary<string, Molde> PorTalla =
+                new Dictionary<string, Molde>(StringComparer.OrdinalIgnoreCase);
+            }
+
+        private class BloqueCapa
+            {
+            public string Capa;
+            public List<string> Tallas = new List<string>();
+            public List<FilaPieza> Filas = new List<FilaPieza>();
+            }
+
         private void Construir(string rutaPdf, string producto, IList<Molde> moldes)
             {
             nombreProducto = string.IsNullOrWhiteSpace(producto) ? "Producto" : producto.Trim();
             NuevaPagina(true);
 
-            string capaAnterior = null;
-            string grupoAnterior = null;
-            int fila = 0;
-            int piezas = 0;
+            List<Molde> problemas = new List<Molde>();
+            List<BloqueCapa> bloques = AgruparPorCapa(moldes, problemas);
 
-            List<Molde> lista = OrdenarPorCapa(moldes);
-
-            for (int i = 0; i < lista.Count; i++)
+            foreach (BloqueCapa bloque in bloques)
                 {
-                Molde molde = lista[i];
+                // Si hay muchas tallas, se reparten en tablas del mismo tamaño.
+                int tablas = (bloque.Tallas.Count + TallasPorTabla - 1) / TallasPorTabla;
+                int porTabla = (bloque.Tallas.Count + tablas - 1) / Math.Max(tablas, 1);
 
-                string capa = string.IsNullOrWhiteSpace(molde.Capa) ? "Sin capa" : molde.Capa.Trim();
-                string grupo = string.IsNullOrWhiteSpace(molde.Grupo) ? "Sin grupo" : molde.Grupo.Trim();
-                string pieza = string.IsNullOrWhiteSpace(molde.Pieza) ? molde.NombreObjeto : molde.Pieza;
-
-                if (!string.Equals(capa, capaAnterior, StringComparison.OrdinalIgnoreCase))
+                for (int inicio = 0; inicio < bloque.Tallas.Count; inicio += porTabla)
                     {
-                    // Título de capa + molde + cabecera + una fila deben caber juntos.
-                    if (y - (38 + AltoGrupo(lista, i)) < MargenInferior)
-                        NuevaPagina(false);
+                    List<string> tallas = bloque.Tallas.GetRange(
+                        inicio,
+                        Math.Min(porTabla, bloque.Tallas.Count - inicio)
+                    );
 
-                    DibujarCapa(capa, false);
-                    capaAnterior = capa;
-                    grupoAnterior = null;
+                    DibujarTabla(bloque, tallas, inicio > 0);
                     }
-
-                if (!string.Equals(grupo, grupoAnterior, StringComparison.OrdinalIgnoreCase))
-                    {
-                    // Si el molde entero cabe en una página nueva, no se parte.
-                    if (y - AltoGrupo(lista, i) < MargenInferior)
-                        {
-                        NuevaPagina(false);
-                        DibujarCapa(capa, true);
-                        }
-
-                    DibujarGrupo(grupo);
-                    grupoAnterior = grupo;
-                    fila = 0;
-                    }
-
-                if (y - AltoFila < MargenInferior)
-                    {
-                    NuevaPagina(false);
-                    DibujarCapa(capa, true);
-                    DibujarGrupo(grupo);
-                    fila = 0;
-                    }
-
-                DibujarFila(pieza, molde.AnchoCm, molde.AltoCm, fila++);
-                piezas++;
                 }
 
-            if (piezas == 0)
+            if (bloques.Count == 0)
                 {
                 y -= 30;
                 Texto("No se encontraron piezas con medidas en el archivo Master.", Margen, y, 11, false, GrisTexto);
                 }
+
+            if (problemas.Count > 0)
+                DibujarProblemas(problemas);
 
             DibujarPies();
             GuardarPdf(rutaPdf);
@@ -127,6 +118,7 @@ namespace TithorAutomation.Servicios
 
                 string fecha = DateTime.Now.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
                 TextoDerecha(fecha, AnchoPagina - Margen, AltoPagina - 38, 9, false, Blanco);
+                TextoDerecha("Ancho x alto en cm", AnchoPagina - Margen, AltoPagina - 70, 9, false, Amarillo);
 
                 y = AltoPagina - 116;
                 }
@@ -142,10 +134,10 @@ namespace TithorAutomation.Servicios
                 }
             }
 
-        private void DibujarCapa(string capa, bool continuacion)
+        private void DibujarCapa(string capa, bool continuacion, double[] color)
             {
             y -= 14;
-            Rect(Margen, y - 24, AnchoPagina - Margen * 2, 24, Azul);
+            Rect(Margen, y - 24, AnchoPagina - Margen * 2, 24, color);
             Rect(Margen, y - 24, 5, 24, Amarillo);
 
             string titulo = capa.ToUpper(CultureInfo.CurrentCulture) + (continuacion ? "  (continuación)" : string.Empty);
@@ -154,31 +146,123 @@ namespace TithorAutomation.Servicios
             y -= 24;
             }
 
-        private void DibujarGrupo(string grupo)
+        // Tabla de una capa: filas = piezas, columnas = tallas.
+        // masTallas: segunda tabla de la misma capa (va debajo, sin repetir el título).
+        private void DibujarTabla(BloqueCapa bloque, List<string> tallas, bool masTallas)
             {
-            y -= 8;
-            Texto(grupo, Margen + 4, y - 11, 11, true, Azul);
-            y -= 16;
+            double altoTabla = 6 + AltoFila * (bloque.Filas.Count + 1);
+            double maximo = AltoPagina - 46 - MargenInferior - 38;
+            double titulo = masTallas ? 10 : 38;
 
-            // Cabecera de la tabla.
+            // Si la tabla entera cabe en una página nueva, no se parte.
+            if (y - (titulo + Math.Min(altoTabla, maximo)) < MargenInferior)
+                {
+                NuevaPagina(false);
+                DibujarCapa(bloque.Capa, masTallas, Azul);
+                }
+            else if (masTallas)
+                {
+                y -= 10;
+                }
+            else
+                {
+                DibujarCapa(bloque.Capa, false, Azul);
+                }
+
+            DibujarCabeceraTabla(tallas);
+
+            for (int i = 0; i < bloque.Filas.Count; i++)
+                {
+                if (y - AltoFila < MargenInferior)
+                    {
+                    NuevaPagina(false);
+                    DibujarCapa(bloque.Capa, true, Azul);
+                    DibujarCabeceraTabla(tallas);
+                    }
+
+                DibujarFilaPieza(bloque.Filas[i], tallas, i);
+                }
+            }
+
+        private static double AnchoColumnaTalla(int cantidad)
+            {
+            double disponible = AnchoPagina - Margen * 2 - AnchoColumnaPieza - 12;
+            return disponible / Math.Max(cantidad, 1);
+            }
+
+        private void DibujarCabeceraTabla(List<string> tallas)
+            {
+            y -= 6;
             Rect(Margen, y - AltoFila, AnchoPagina - Margen * 2, AltoFila, GrisCabecera);
             Texto("PIEZA", ColumnaPieza, y - 12, 8, true, GrisTexto);
-            TextoDerecha("ANCHO", ColumnaAncho, y - 12, 8, true, GrisTexto);
-            TextoDerecha("ALTO", ColumnaAlto, y - 12, 8, true, GrisTexto);
+
+            double ancho = AnchoColumnaTalla(tallas.Count);
+
+            for (int i = 0; i < tallas.Count; i++)
+                {
+                double derecha = Margen + AnchoColumnaPieza + ancho * (i + 1);
+                TextoDerecha(tallas[i], derecha, y - 12, 9, true, Azul);
+                }
+
             y -= AltoFila;
             }
 
-        private void DibujarFila(string pieza, double ancho, double alto, int indice)
+        private void DibujarFilaPieza(FilaPieza fila, List<string> tallas, int indice)
             {
             if (indice % 2 == 1)
                 Rect(Margen, y - AltoFila, AnchoPagina - Margen * 2, AltoFila, GrisCebra);
 
-            Texto(pieza ?? string.Empty, ColumnaPieza, y - 12.5, 10, false, Azul);
-            TextoDerecha(Cm(ancho), ColumnaAncho, y - 12.5, 10, false, Azul);
-            TextoDerecha(Cm(alto), ColumnaAlto, y - 12.5, 10, false, Azul);
+            Texto(Recortar(fila.Pieza, AnchoColumnaPieza - 16, 10), ColumnaPieza, y - 12.5, 10, false, Azul);
+
+            double ancho = AnchoColumnaTalla(tallas.Count);
+
+            for (int i = 0; i < tallas.Count; i++)
+                {
+                Molde molde;
+                string valor = fila.PorTalla.TryGetValue(tallas[i], out molde)
+                    ? Medida(molde.AnchoCm) + " x " + Medida(molde.AltoCm)
+                    : "–";
+
+                double derecha = Margen + AnchoColumnaPieza + ancho * (i + 1);
+                TextoDerecha(valor, derecha, y - 12.5, 9, false, Azul);
+                }
 
             y -= AltoFila;
             Linea(Margen, y, AnchoPagina - Margen, y, GrisLinea);
+            }
+
+        // Piezas sin nombre, duplicadas o sin medida: se listan al final en rojo.
+        private void DibujarProblemas(List<Molde> problemas)
+            {
+            if (y - (38 + AltoFila * 2) < MargenInferior)
+                NuevaPagina(false);
+
+            DibujarCapa("Piezas con problemas (" + problemas.Count + ")", false, Rojo);
+
+            foreach (Molde molde in problemas)
+                {
+                if (y - AltoFila * 2 < MargenInferior)
+                    {
+                    NuevaPagina(false);
+                    DibujarCapa("Piezas con problemas", true, Rojo);
+                    }
+
+                string nombre = string.IsNullOrWhiteSpace(molde.NombreObjeto) ? "(sin nombre)" : molde.NombreObjeto;
+                string lugar = (molde.Capa ?? string.Empty) +
+                               (string.IsNullOrWhiteSpace(molde.Grupo) ? string.Empty : " / " + molde.Grupo);
+                bool sinMedida = molde.Estado != "Inválido" && molde.Estado != "Duplicado";
+                string motivo = sinMedida || string.IsNullOrWhiteSpace(molde.Observacion)
+                    ? (sinMedida ? "No se pudo medir la pieza en CorelDRAW." : molde.Estado)
+                    : molde.Observacion;
+
+                Rect(Margen, y - AltoFila * 2, AnchoPagina - Margen * 2, AltoFila * 2, RojoClaro);
+                Texto(Recortar(nombre, 200, 10), ColumnaPieza, y - 12.5, 10, true, Rojo);
+                TextoDerecha(Recortar(lugar, 260, 9), ColumnaAlto, y - 12.5, 9, false, Rojo);
+                Texto(Recortar(motivo, AnchoPagina - Margen * 2 - 24, 9), ColumnaPieza, y - 28, 9, false, Rojo);
+
+                y -= AltoFila * 2;
+                Linea(Margen, y, AnchoPagina - Margen, y, Blanco);
+                }
             }
 
         private void DibujarPies()
@@ -194,61 +278,135 @@ namespace TithorAutomation.Servicios
 
         // ---------- Datos ----------
 
-        // Alto del título del molde + cabecera + todas sus filas (máximo una página).
-        private static double AltoGrupo(List<Molde> lista, int inicio)
+        // Junta las piezas por capa (aunque estén en varias páginas) y por talla.
+        private static List<BloqueCapa> AgruparPorCapa(IList<Molde> moldes, List<Molde> problemas)
             {
-            int filas = 0;
+            List<BloqueCapa> bloques = new List<BloqueCapa>();
+            Dictionary<string, BloqueCapa> porCapa =
+                new Dictionary<string, BloqueCapa>(StringComparer.OrdinalIgnoreCase);
 
-            for (int i = inicio; i < lista.Count; i++)
+            foreach (Molde molde in moldes ?? new List<Molde>())
                 {
-                if (!string.Equals(lista[i].Capa, lista[inicio].Capa, StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(lista[i].Grupo, lista[inicio].Grupo, StringComparison.OrdinalIgnoreCase))
-                    break;
-
-                filas++;
-                }
-
-            double alto = 24 + AltoFila * (filas + 1);
-            double maximo = AltoPagina - 46 - MargenInferior - 38;
-
-            return Math.Min(alto, maximo);
-            }
-
-        // Junta las piezas de la misma capa aunque estén en varias páginas,
-        // respetando el orden en que aparecen.
-        private static List<Molde> OrdenarPorCapa(IList<Molde> moldes)
-            {
-            List<string> orden = new List<string>();
-            Dictionary<string, List<Molde>> porCapa =
-                new Dictionary<string, List<Molde>>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (Molde molde in moldes)
-                {
-                if (molde == null || molde.AnchoCm <= 0 || molde.AltoCm <= 0)
+                if (molde == null)
                     continue;
 
-                string capa = (molde.Capa ?? string.Empty).Trim();
-
-                if (!porCapa.ContainsKey(capa))
+                if (molde.Estado == "Inválido" || molde.Estado == "Duplicado")
                     {
-                    porCapa.Add(capa, new List<Molde>());
-                    orden.Add(capa);
+                    problemas.Add(molde);
+                    continue;
                     }
 
-                porCapa[capa].Add(molde);
+                if (molde.AnchoCm <= 0 || molde.AltoCm <= 0)
+                    {
+                    problemas.Add(molde);
+                    continue;
+                    }
+
+                string capa = string.IsNullOrWhiteSpace(molde.Capa) ? "Sin capa" : molde.Capa.Trim();
+                string talla = TallaDe(molde);
+                string pieza = string.IsNullOrWhiteSpace(molde.Pieza) ? molde.NombreObjeto : molde.Pieza.Trim();
+
+                BloqueCapa bloque;
+                if (!porCapa.TryGetValue(capa, out bloque))
+                    {
+                    bloque = new BloqueCapa { Capa = capa };
+                    porCapa.Add(capa, bloque);
+                    bloques.Add(bloque);
+                    }
+
+                if (!bloque.Tallas.Exists(t => string.Equals(t, talla, StringComparison.OrdinalIgnoreCase)))
+                    bloque.Tallas.Add(talla);
+
+                // Si la pieza ya tiene esa talla (dos grupos iguales), va en otra fila.
+                FilaPieza fila = bloque.Filas.Find(f =>
+                    string.Equals(f.Pieza, pieza, StringComparison.OrdinalIgnoreCase) &&
+                    !f.PorTalla.ContainsKey(talla));
+
+                if (fila == null)
+                    {
+                    int repetidas = bloque.Filas.FindAll(f =>
+                        string.Equals(f.Pieza, pieza, StringComparison.OrdinalIgnoreCase) ||
+                        f.Pieza.StartsWith(pieza + " (", StringComparison.OrdinalIgnoreCase)).Count;
+
+                    fila = new FilaPieza { Pieza = repetidas == 0 ? pieza : pieza + " (" + (repetidas + 1) + ")" };
+                    bloque.Filas.Add(fila);
+                    }
+
+                fila.PorTalla[talla] = molde;
                 }
 
-            List<Molde> resultado = new List<Molde>();
+            foreach (BloqueCapa bloque in bloques)
+                OrdenarTallas(bloque.Tallas);
 
-            foreach (string capa in orden)
-                resultado.AddRange(porCapa[capa]);
-
-            return resultado;
+            return bloques;
             }
 
-        private static string Cm(double valor)
+        private static string TallaDe(Molde molde)
             {
-            return valor.ToString("0.0", CultureInfo.CurrentCulture) + " cm";
+            if (!string.IsNullOrWhiteSpace(molde.Talla))
+                return molde.Talla.Trim().ToUpperInvariant();
+
+            return string.IsNullOrWhiteSpace(molde.Grupo) ? "-" : molde.Grupo.Trim();
+            }
+
+        private static readonly string[] OrdenLetras =
+            { "XXS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "6XL" };
+
+        // Tallas numéricas primero (2, 4, 6...), luego XS, S, M, L, XL, 2XL...
+        // y al final las desconocidas en el orden en que aparecen.
+        private static void OrdenarTallas(List<string> tallas)
+            {
+            List<string> original = new List<string>(tallas);
+
+            tallas.Sort((a, b) =>
+                {
+                int grupoA, grupoB;
+                double valorA = ValorTalla(a, original, out grupoA);
+                double valorB = ValorTalla(b, original, out grupoB);
+
+                return grupoA != grupoB ? grupoA.CompareTo(grupoB) : valorA.CompareTo(valorB);
+                });
+            }
+
+        private static double ValorTalla(string talla, List<string> original, out int grupo)
+            {
+            double numero;
+            if (double.TryParse(talla, NumberStyles.Number, CultureInfo.InvariantCulture, out numero))
+                {
+                grupo = 0;
+                return numero;
+                }
+
+            string normal = talla.ToUpperInvariant()
+                .Replace("XXXXL", "4XL").Replace("XXXL", "3XL").Replace("XXL", "2XL");
+
+            int indice = Array.IndexOf(OrdenLetras, normal);
+            if (indice >= 0)
+                {
+                grupo = 1;
+                return indice;
+                }
+
+            grupo = 2;
+            return original.IndexOf(talla);
+            }
+
+        private static string Medida(double valor)
+            {
+            return valor.ToString("0.0", CultureInfo.CurrentCulture);
+            }
+
+        private static string Recortar(string texto, double anchoMaximo, double tamano)
+            {
+            texto = texto ?? string.Empty;
+
+            if (AnchoTexto(texto, tamano, false) <= anchoMaximo)
+                return texto;
+
+            while (texto.Length > 1 && AnchoTexto(texto + "...", tamano, false) > anchoMaximo)
+                texto = texto.Substring(0, texto.Length - 1);
+
+            return texto.TrimEnd() + "...";
             }
 
         // ---------- Primitivas PDF ----------
