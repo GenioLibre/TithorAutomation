@@ -29,6 +29,14 @@ namespace TithorAutomation
 
             try
             {
+                RegistroDiagnostico.LimpiarAntiguos();
+            }
+            catch
+            {
+            }
+
+            try
+            {
                 BaseDatos.Inicializar();
             }
             catch (Exception ex)

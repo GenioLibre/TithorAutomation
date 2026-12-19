@@ -448,6 +448,8 @@ namespace TithorAutomation
             {
             int tareasProcesadas = 0;
             int destinosProcesados = 0;
+            List<PiezaEscalable> piezas = null;
+            var aplicados = new List<PiezaEscalable>();
 
             try
                 {
@@ -459,7 +461,7 @@ namespace TithorAutomation
                     throw new InvalidOperationException("El documento activo cambió. Vuelva a analizarlo.");
 
                 escalador.LimpiarCacheDisenos();
-                List<PiezaEscalable> piezas = escalador.AnalizarPedido(documento, planProduccionActual);
+                piezas = escalador.AnalizarPedido(documento, planProduccionActual);
                 if (FirmaEscalar(piezas) != firmaEscalar)
                     {
                     MostrarAnalisisEscalar(piezas);
@@ -549,8 +551,6 @@ namespace TithorAutomation
                 bool temporizadorActivo = tmrConexionCorel.Enabled;
                 tmrConexionCorel.Stop();
 
-                var aplicados = new List<PiezaEscalable>();
-
                 try
                     {
                     foreach (TareaEscalar tarea in tareasAplicar)
@@ -603,6 +603,19 @@ namespace TithorAutomation
                 {
                 if (!IsDisposed)
                     {
+                    // Las partes terminadas antes del error ya están en Corel: mostrarlas como hechas.
+                    if (piezas != null && aplicados.Count > 0)
+                        {
+                        try
+                            {
+                            MarcarAplicados(piezas, aplicados);
+                            MostrarAnalisisEscalar(piezas);
+                            }
+                        catch
+                            {
+                            }
+                        }
+
                     MostrarProgresoOperacion(prgEscalar, 0, 1);
                     lblEstadoEscalar.Text = tareasProcesadas > 0
                         ? "Lote pausado después de " + tareasProcesadas + " partes. Corrija el error y continúe."
@@ -757,7 +770,7 @@ namespace TithorAutomation
 
                 documentoEscalar = DocumentoActivoEscalar();
                 if (planProduccionActual == null || planProduccionActual.Moldes == null || planProduccionActual.Moldes.Count == 0)
-                    throw new InvalidOperationException("No existe un pedido activo. Analice o recupere primero el Excel desde Moldes.");
+                    throw new InvalidOperationException("No existe un pedido activo.\n\n" + (motivoSinPlanProduccion ?? "Analice o recupere primero el Excel desde Moldes."));
 
                 modoGuiadoEscalar = true;
                 ConfigurarColumnasEscalar(true);
@@ -945,8 +958,8 @@ namespace TithorAutomation
             if (!btnAnalizarEscalar.Enabled) return;
             VGCore.Document documento = null;
             VGCore.Application corel = null;
-            bool abierto = false, cambios = false, estadoCapturado = false;
-            bool eventos = true, optimizacion = false;
+            bool abierto = false, cambios = false;
+            SesionCorel sesion = null;
             bool temporizador = tmrConexionCorel.Enabled;
             bool aplicarHabilitado = btnAplicarEscalar.Enabled;
             bool terminado = false;
@@ -988,11 +1001,7 @@ namespace TithorAutomation
                 btnAnalizarEscalar.Enabled = false;
                 btnAplicarEscalar.Enabled = false;
                 tmrConexionCorel.Stop();
-                eventos = corel.EventsEnabled;
-                optimizacion = corel.Optimization;
-                estadoCapturado = true;
-                corel.EventsEnabled = false;
-                corel.Optimization = true;
+                sesion = SesionCorel.Iniciar(corel);
                 informar("Preparando Finalizar: TITHOR_PRODUCCION", true);
                 MostrarProgresoOperacion(prgEscalar, 0, 0);
                 var textos = new List<VGCore.Shape>();
@@ -1093,12 +1102,7 @@ namespace TithorAutomation
                 }
             finally
                 {
-                if (estadoCapturado)
-                    {
-                    try { corel.Optimization = optimizacion; } catch { }
-                    try { corel.EventsEnabled = eventos; } catch { }
-                    try { corel.ActiveWindow.Refresh(); } catch { }
-                    }
+                sesion?.Dispose();
                 if (temporizador) tmrConexionCorel.Start();
                 btnFinalizarEscalar.Enabled = true;
                 btnAnalizarEscalar.Enabled = true;

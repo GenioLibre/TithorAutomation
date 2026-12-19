@@ -46,6 +46,10 @@ namespace TithorAutomation
             {
             try
                 {
+                // Si Corel se abrió después que Tithor, conectarse sin esperar a que se pulse un botón.
+                if (corelApp == null)
+                    corelApp = BuscarCorelAbierto();
+
                 if (corelApp == null)
                     {
                     AsignarEtiqueta(lblEstadoCorel, "● CorelDRAW desconectado", ColorDesconectado);
@@ -91,17 +95,51 @@ namespace TithorAutomation
                 LimpiarResaltadoDesconectado();
                 }
 
-            Type tipoCorel = Type.GetTypeFromProgID(
-                "CorelDRAW.Application.27",
-                true
-            );
+            corelApp = BuscarCorelAbierto();
 
-            corelApp = (VGCore.Application)
-                Activator.CreateInstance(tipoCorel);
+            if (corelApp == null)
+                {
+                Type tipoCorel = null;
+
+                foreach (string progId in ProgIdsCorel)
+                    {
+                    tipoCorel = Type.GetTypeFromProgID(progId, false);
+                    if (tipoCorel != null) break;
+                    }
+
+                if (tipoCorel == null)
+                    throw new InvalidOperationException("No se encontró CorelDRAW instalado en este equipo.");
+
+                corelApp = (VGCore.Application)Activator.CreateInstance(tipoCorel);
+                }
 
             corelApp.Visible = true;
 
             return corelApp;
+            }
+
+        // Primero la versión con la que se compiló Tithor (2026 = 27); después la última instalada,
+        // para que una actualización de Corel no deje a Tithor sin conexión.
+        private static readonly string[] ProgIdsCorel = { "CorelDRAW.Application.27", "CorelDRAW.Application" };
+
+        // Solo se une a un Corel ya abierto; nunca lo inicia.
+        private static VGCore.Application BuscarCorelAbierto()
+            {
+            foreach (string progId in ProgIdsCorel)
+                {
+                try
+                    {
+                    VGCore.Application abierto =
+                        System.Runtime.InteropServices.Marshal.GetActiveObject(progId) as VGCore.Application;
+                    if (abierto != null)
+                        return abierto;
+                    }
+                catch
+                    {
+                    }
+                }
+
+            return null;
             }
         }
     }

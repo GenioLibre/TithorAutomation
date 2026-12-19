@@ -54,6 +54,10 @@ namespace TithorAutomation.Datos
                     RutaBaseDatos
                 );
             }
+            else
+            {
+                RespaldarAntesDeMigrar();
+            }
 
             using (
                 SQLiteConnection conexion =
@@ -92,6 +96,32 @@ namespace TithorAutomation.Datos
                     transaccion.Commit();
                 }
             }
+        }
+
+        // Antes de cambiar el esquema de una base con datos, guardar una copia junto a ella.
+        // Si la migración sale mal, basta con renombrar la copia a TithorAutomation.db.
+        private static void RespaldarAntesDeMigrar()
+        {
+            if (new FileInfo(RutaBaseDatos).Length == 0)
+                return;
+
+            int versionActual;
+
+            using (SQLiteConnection conexion = CrearConexion())
+            {
+                conexion.Open();
+                versionActual = LeerVersionEsquema(conexion);
+            }
+
+            if (versionActual >= VersionEsquema)
+                return;
+
+            string respaldo = Path.Combine(
+                carpetaDatos,
+                "TithorAutomation.v" + versionActual + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".db.bak"
+            );
+
+            File.Copy(RutaBaseDatos, respaldo, false);
         }
 
         // Subir este número con cada cambio de esquema y agregar su migración en Inicializar.

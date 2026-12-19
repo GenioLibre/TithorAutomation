@@ -33,6 +33,13 @@ namespace TithorAutomation.Servicios
                     documento = corelApp.OpenDocument(rutaArchivo);
                     cerrarAlFinal = true;
                     }
+                else if (documento.Dirty)
+                    {
+                    // Copiar importa el archivo guardado: el catálogo debe salir de ese mismo archivo.
+                    throw new InvalidOperationException(
+                        "El Master está abierto en CorelDRAW con cambios sin guardar.\n\n" +
+                        "Guárdelo antes de analizarlo.");
+                    }
 
                 corelActual = corelApp;
                 unidadDocumento = documento.Unit;

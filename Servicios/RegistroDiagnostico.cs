@@ -7,6 +7,34 @@ namespace TithorAutomation.Servicios
 {
     internal static class RegistroDiagnostico
     {
+        private const int DiasConservar = 30;
+
+        /// <summary>Borra registros y diagnósticos de más de 30 días para que no se acumulen sin límite.</summary>
+        internal static void LimpiarAntiguos()
+        {
+            string raiz = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TithorAutomation");
+            DateTime limite = DateTime.Now.AddDays(-DiasConservar);
+
+            foreach (string carpeta in new[] { "Logs", "Diagnosticos" })
+            {
+                string ruta = Path.Combine(raiz, carpeta);
+                if (!Directory.Exists(ruta))
+                    continue;
+
+                foreach (string archivo in Directory.GetFiles(ruta))
+                {
+                    try
+                    {
+                        if (File.GetLastWriteTime(archivo) < limite)
+                            File.Delete(archivo);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+
         internal static string Guardar(Exception error, string contexto)
         {
             try

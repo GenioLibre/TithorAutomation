@@ -1136,9 +1136,7 @@ namespace TithorAutomation
             bool grupoDeshacerIniciado = false;
             bool huboCambios = false;
             bool completado = false;
-            bool estadoCorelCapturado = false;
-            bool eventosOriginales = true;
-            bool optimizacionOriginal = false;
+            SesionCorel sesion = null;
             int coloresModificados = 0;
             int erroresColor = 0;
             int transparenciasEliminadas = 0;
@@ -1183,18 +1181,13 @@ namespace TithorAutomation
                 prgProceso.Style =
                     ProgressBarStyle.Marquee;
 
-                eventosOriginales = corel.EventsEnabled;
-                optimizacionOriginal = corel.Optimization;
-                estadoCorelCapturado = true;
-
                 documento.BeginCommandGroup(
                     "Tithor - Pantonear CMYK"
                 );
 
                 grupoDeshacerIniciado = true;
 
-                corel.EventsEnabled = false;
-                corel.Optimization = true;
+                sesion = SesionCorel.Iniciar(corel);
 
                 // Actualizar la tabla solo si todo se aplica; ante un fallo se deshace.
                 var filasAplicadas = new List<Tuple<DataGridViewRow, ColorDetectado, int[]>>();
@@ -1339,22 +1332,12 @@ namespace TithorAutomation
                         }
                     }
 
-                if (estadoCorelCapturado)
+                // Devolver a Corel el estado que tenía antes de esta operación.
+                if (sesion != null)
+                    sesion.Dispose();
+                else if (corel != null)
                     {
-                    // Devolver a Corel el estado que tenía antes de esta operación.
-                    try { corel.Optimization = optimizacionOriginal; } catch { }
-                    try { corel.EventsEnabled = eventosOriginales; } catch { }
-                    }
-
-                if (corel != null)
-                    {
-                    try
-                        {
-                        corel.ActiveWindow.Refresh();
-                        }
-                    catch
-                        {
-                        }
+                    try { corel.ActiveWindow.Refresh(); } catch { }
                     }
 
                 prgProceso.Style =

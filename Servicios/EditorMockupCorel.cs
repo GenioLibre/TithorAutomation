@@ -509,8 +509,7 @@ namespace TithorAutomation.Servicios
                     throw new InvalidOperationException("El PowerClip " + destino.Name + " no tiene dimensiones válidas.");
             }
 
-            bool eventos = app.EventsEnabled;
-            bool optimizacion = app.Optimization;
+            SesionCorel sesion = null;
             bool abierto = false;
             bool cambios = false;
             string etapa = "Iniciando el reemplazo";
@@ -518,8 +517,7 @@ namespace TithorAutomation.Servicios
             int indiceDestino = 0;
             try
             {
-                app.EventsEnabled = false;
-                app.Optimization = true;
+                sesion = SesionCorel.Iniciar(app);
                 documento.Activate();
                 documento.BeginCommandGroup("Tithor - Aplicar mockup");
                 abierto = true;
@@ -625,8 +623,7 @@ namespace TithorAutomation.Servicios
             }
             finally
             {
-                try { app.Optimization = optimizacion; } catch { }
-                try { app.EventsEnabled = eventos; } catch { }
+                sesion?.Dispose();
                 try { origen.Activate(); } catch { }
             }
         }

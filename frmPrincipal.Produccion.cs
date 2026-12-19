@@ -74,34 +74,55 @@ namespace TithorAutomation
                 }
             }
 
+        // Motivo por el que no hay plan; Escalar lo muestra en lugar de un aviso genérico.
+        private string motivoSinPlanProduccion = "Analice primero el pedido en Moldes.";
+
         private void ReconstruirPlanProduccionActual(Producto producto)
             {
             planProduccionActual = null;
+            motivoSinPlanProduccion = CrearPlanProduccionActual(producto);
 
+            if (motivoSinPlanProduccion != null && resultadoPedidoActual != null && resultadoPedidoActual.PuedeAprobar)
+                lblEstadoExcelProduccion.Text = "Análisis terminado. Aviso: " + motivoSinPlanProduccion;
+            }
+
+        // Devuelve null si el plan quedó listo, o el motivo por el que no se pudo crear.
+        private string CrearPlanProduccionActual(Producto producto)
+            {
             if (producto == null || resultadoPedidoActual == null || !resultadoPedidoActual.PuedeAprobar)
-                return;
+                return "Analice primero el pedido en Moldes.";
 
             try
                 {
                 IPlanificadorProducto planificador = ObtenerPlanificadorProducto(producto.Codigo);
-                ArchivoMaster master = archivoMasterRepositorio.ObtenerPrincipalPorProducto(producto.Id);
+                if (planificador == null)
+                    return "El producto no tiene planificador de producción.";
 
-                if (planificador == null || master == null)
-                    return;
+                ArchivoMaster master = archivoMasterRepositorio.ObtenerPrincipalPorProducto(producto.Id);
+                if (master == null)
+                    return "El producto no tiene archivo Master configurado.";
 
                 List<Molde> catalogo = moldeRepositorio.ListarPorMaster(master.Id);
-
                 if (catalogo == null || catalogo.Count == 0)
-                    return;
+                    return "El catálogo de moldes está vacío. Analice y sincronice el Master.";
 
                 PlanProduccion plan = planificador.CrearPlan(resultadoPedidoActual, catalogo);
+                if (plan == null)
+                    return "No se pudo crear el plan de producción.";
+                if (!plan.EsValido)
+                    return plan.Advertencias.Count > 0
+                        ? string.Join(" ", plan.Advertencias)
+                        : "El plan de producción tiene errores.";
+                if (plan.TotalMoldes == 0)
+                    return "El plan de producción no contiene moldes.";
 
-                if (plan != null && plan.EsValido && plan.TotalMoldes > 0)
-                    planProduccionActual = plan;
+                planProduccionActual = plan;
+                return null;
                 }
-            catch
+            catch (Exception ex)
                 {
-                planProduccionActual = null;
+                RegistroDiagnostico.Guardar(ex, "Crear plan de producción");
+                return "No se pudo crear el plan de producción: " + ex.Message;
                 }
             }
 
@@ -130,11 +151,11 @@ namespace TithorAutomation
             {
             resultadoPedidoActual = null;
             planProduccionActual = null;
+            motivoSinPlanProduccion = "Analice primero el pedido en Moldes.";
 
             cboProductoProduccion.Enabled = true;
             btnCargarExcelProduccion.Enabled = true;
             btnNuevoPedido.Enabled = true;
-            btnCopiarMoldesPedido.Text = "Copiar moldes";
 
             if (limpiarRuta)
                 txtRutaExcelProduccion.Clear();
@@ -570,6 +591,23 @@ namespace TithorAutomation
                     return;
                     }
 
+                if (MasterFueModificado(master, new FileInfo(master.RutaArchivo)))
+                    {
+                    DialogResult continuar = MessageBox.Show(this,
+                        "El archivo Master cambió después de la última sincronización.\n\n" +
+                        "Las piezas y medidas guardadas pueden no coincidir con el archivo.\n" +
+                        "Se recomienda analizar y sincronizar el Master desde Configuración.\n\n" +
+                        "¿Desea copiar de todos modos?",
+                        "Master modificado",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2
+                    );
+
+                    if (continuar != DialogResult.Yes)
+                        return;
+                    }
+
                 List<Molde> catalogo = moldeRepositorio.ListarPorMaster(master.Id);
 
                 if (catalogo == null || catalogo.Count == 0)
@@ -683,12 +721,12 @@ namespace TithorAutomation
                 );
 
                 planProduccionActual = plan;
+                motivoSinPlanProduccion = null;
                 MostrarProgresoOperacion(prgMoldes, 1, 1);
 
                 lblResultadoPedido.Text =
                     $"Moldes preparados: {totalCopiado} conjuntos copiados en {documentoDestino.Name}.";
 
-                btnCopiarMoldesPedido.Text = "Copiar nuevamente";
                 btnCopiarMoldesPedido.Enabled = true;
                 btnNuevoPedido.Enabled = true;
 

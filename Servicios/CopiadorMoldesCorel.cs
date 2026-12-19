@@ -36,8 +36,8 @@ namespace TithorAutomation.Servicios
             if (UsaSeleccionDePiezas(plan))
                 return CopiarSeleccionDePiezas(corelApp, documentoDestino, rutaMaster, plan, progreso);
 
-            VGCore.Document documentoMaster = null;
             VGCore.Layer capaDestino = null;
+            SesionCorel sesion = null;
 
             VGCore.Layer capaTemporal = null;
             bool grupoComandosAbierto = false;
@@ -53,11 +53,8 @@ namespace TithorAutomation.Servicios
             try
                 {
                 etapa = "Validando el documento de destino";
-                documentoMaster = BuscarDocumentoAbierto(corelApp, rutaMaster);
-                if (documentoMaster != null && EsMismoDocumento(documentoDestino, documentoMaster))
-                    throw new InvalidOperationException("El documento destino no puede ser el archivo Master.");
-                if (documentoMaster != null && documentoMaster.Dirty)
-                    throw new InvalidOperationException("El Master tiene cambios sin guardar. Guárdelo antes de copiar los moldes.");
+                ValidarMasterAbierto(corelApp, documentoDestino, rutaMaster);
+                sesion = SesionCorel.Iniciar(corelApp);
 
                 documentoDestino.Activate();
                 VGCore.Page paginaDestino = documentoDestino.ActivePage;
@@ -155,62 +152,103 @@ namespace TithorAutomation.Servicios
                 }
             catch (Exception ex)
                 {
-                string estadoReversion = "";
                 comunicacionFallida = EsFalloDeComunicacion(ex);
-                if (comunicacionFallida)
-                    estadoReversion = "\nCorelDRAW notificó un fallo del servidor. No se pudo confirmar la reversión." +
-                        "\nRevise o recupere el documento y reinicie CorelDRAW antes de volver a copiar.";
-                if (grupoComandosAbierto && !comunicacionFallida)
-                    {
-                    try
-                        {
-                        documentoDestino.Activate();
-                        documentoDestino.EndCommandGroup();
-
-                        grupoComandosAbierto = false;
-
-                        if (huboCambios) documentoDestino.Undo();
-                        estadoReversion = huboCambios ? "\nLa operación se deshizo." : "\nNo se registraron cambios en el destino.";
-                        }
-                    catch (Exception errorReversion)
-                        {
-                        comunicacionFallida = EsFalloDeComunicacion(errorReversion);
-                        estadoReversion = "\nNo se pudo confirmar la reversión: " + errorReversion.Message +
-                            "\nRevise el documento antes de repetir la copia.";
-                        }
-                    }
-
-                string codigo = $"0x{ex.HResult:X8}";
-
-                throw new InvalidOperationException(
-                    $"Error durante la etapa: {etapa}.\n" +
-                    $"Código original: {codigo}\n\n" +
-                    ex.Message + estadoReversion,
-                    ex
-                );
+                throw CrearErrorConReversion(ex, etapa, documentoDestino, ref grupoComandosAbierto, huboCambios, ref comunicacionFallida);
                 }
             finally
                 {
-                if (grupoComandosAbierto && !comunicacionFallida)
-                    {
-                    try
-                        {
-                        documentoDestino.Activate();
-                        documentoDestino.EndCommandGroup();
-                        }
-                    catch
-                        {
-                        }
-                    }
+                CerrarCopia(documentoDestino, grupoComandosAbierto, comunicacionFallida, sesion);
+                }
+            }
 
+        // Común a las dos formas de copiar: el Master no puede ser el destino ni tener cambios sin guardar.
+        private void ValidarMasterAbierto(VGCore.Application corelApp, VGCore.Document documentoDestino, string rutaMaster)
+            {
+            VGCore.Document documentoMaster = BuscarDocumentoAbierto(corelApp, rutaMaster);
+
+            if (documentoMaster == null)
+                return;
+
+            if (EsMismoDocumento(documentoDestino, documentoMaster))
+                throw new InvalidOperationException("El documento destino no puede ser el archivo Master.");
+
+            if (documentoMaster.Dirty)
+                throw new InvalidOperationException("El Master tiene cambios sin guardar. Guárdelo antes de copiar los moldes.");
+            }
+
+        // Deshace la copia a medias (si Corel sigue respondiendo) y arma el mensaje para el usuario.
+        private static Exception CrearErrorConReversion(Exception ex, string etapa, VGCore.Document documentoDestino,
+            ref bool grupoComandosAbierto, bool huboCambios, ref bool comunicacionFallida)
+            {
+            string estadoReversion = string.Empty;
+
+            if (comunicacionFallida)
+                {
+                estadoReversion =
+                    "\nCorelDRAW notificó un fallo del servidor. No se pudo confirmar la reversión." +
+                    "\nRevise o recupere el documento y reinicie CorelDRAW antes de volver a copiar.";
+                }
+            else if (grupoComandosAbierto)
+                {
                 try
                     {
-                    if (!comunicacionFallida) documentoDestino.Activate();
+                    documentoDestino.Activate();
+                    documentoDestino.EndCommandGroup();
+                    grupoComandosAbierto = false;
+
+                    if (huboCambios)
+                        documentoDestino.Undo();
+
+                    estadoReversion = huboCambios
+                        ? "\nLa operación se deshizo."
+                        : "\nNo se registraron cambios en el destino.";
+                    }
+                catch (Exception errorReversion)
+                    {
+                    comunicacionFallida = EsFalloDeComunicacion(errorReversion);
+                    estadoReversion =
+                        "\nNo se pudo confirmar la reversión: " +
+                        errorReversion.Message +
+                        "\nRevise el documento antes de repetir la copia.";
+                    }
+                }
+
+            return new InvalidOperationException(
+                "Error durante la etapa: " + etapa + ".\n" +
+                "Código original: 0x" + ex.HResult.ToString("X8") + "\n\n" +
+                ex.Message +
+                estadoReversion,
+                ex
+            );
+            }
+
+        private static void CerrarCopia(VGCore.Document documentoDestino, bool grupoComandosAbierto, bool comunicacionFallida, SesionCorel sesion)
+            {
+            // Si Corel dejó de responder, no seguir llamándolo.
+            if (comunicacionFallida)
+                return;
+
+            if (grupoComandosAbierto)
+                {
+                try
+                    {
+                    documentoDestino.Activate();
+                    documentoDestino.EndCommandGroup();
                     }
                 catch
                     {
                     }
                 }
+
+            try
+                {
+                documentoDestino.Activate();
+                }
+            catch
+                {
+                }
+
+            sesion?.Dispose();
             }
 
         public static void ValidarNombresDisponibles(PlanProduccion plan, IEnumerable<string> nombresExistentes)
@@ -243,6 +281,7 @@ namespace TithorAutomation.Servicios
             VGCore.Layer capaDestino = null;
             VGCore.Page paginaDestino = null;
             VGCore.Page paginaTemporal = null;
+            SesionCorel sesion = null;
             bool grupoComandosAbierto = false;
             bool comunicacionFallida = false;
             bool huboCambios = false;
@@ -254,13 +293,8 @@ namespace TithorAutomation.Servicios
             try
                 {
                 etapa = "Validando el documento de destino";
-                VGCore.Document documentoMasterAbierto = BuscarDocumentoAbierto(corelApp, rutaMaster);
-
-                if (documentoMasterAbierto != null && EsMismoDocumento(documentoDestino, documentoMasterAbierto))
-                    throw new InvalidOperationException("El documento destino no puede ser el archivo Master.");
-
-                if (documentoMasterAbierto != null && documentoMasterAbierto.Dirty)
-                    throw new InvalidOperationException("El Master tiene cambios sin guardar. Guárdelo antes de copiar los moldes.");
+                ValidarMasterAbierto(corelApp, documentoDestino, rutaMaster);
+                sesion = SesionCorel.Iniciar(corelApp);
 
                 documentoDestino.Activate();
                 paginaDestino = documentoDestino.ActivePage;
@@ -365,71 +399,12 @@ namespace TithorAutomation.Servicios
                 }
             catch (Exception ex)
                 {
-                string estadoReversion = string.Empty;
                 comunicacionFallida = EsFalloDeComunicacion(ex);
-
-                if (comunicacionFallida)
-                    {
-                    estadoReversion =
-                        "\nCorelDRAW notificó un fallo del servidor. No se pudo confirmar la reversión." +
-                        "\nRevise o recupere el documento y reinicie CorelDRAW antes de volver a copiar.";
-                    }
-                else if (grupoComandosAbierto)
-                    {
-                    try
-                        {
-                        documentoDestino.Activate();
-                        documentoDestino.EndCommandGroup();
-                        grupoComandosAbierto = false;
-
-                        if (huboCambios)
-                            documentoDestino.Undo();
-
-                        estadoReversion = huboCambios
-                            ? "\nLa operación se deshizo."
-                            : "\nNo se registraron cambios en el destino.";
-                        }
-                    catch (Exception errorReversion)
-                        {
-                        estadoReversion =
-                            "\nNo se pudo confirmar la reversión: " +
-                            errorReversion.Message +
-                            "\nRevise el documento antes de repetir la copia.";
-                        }
-                    }
-
-                throw new InvalidOperationException(
-                    "Error durante la etapa: " + etapa + ".\n" +
-                    "Código original: 0x" + ex.HResult.ToString("X8") + "\n\n" +
-                    ex.Message +
-                    estadoReversion,
-                    ex
-                );
+                throw CrearErrorConReversion(ex, etapa, documentoDestino, ref grupoComandosAbierto, huboCambios, ref comunicacionFallida);
                 }
             finally
                 {
-                if (grupoComandosAbierto && !comunicacionFallida)
-                    {
-                    try
-                        {
-                        documentoDestino.Activate();
-                        documentoDestino.EndCommandGroup();
-                        }
-                    catch
-                        {
-                        }
-                    }
-
-                if (!comunicacionFallida)
-                    {
-                    try
-                        {
-                        documentoDestino.Activate();
-                        }
-                    catch
-                        {
-                        }
-                    }
+                CerrarCopia(documentoDestino, grupoComandosAbierto, comunicacionFallida, sesion);
                 }
             }
 

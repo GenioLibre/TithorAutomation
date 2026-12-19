@@ -432,29 +432,19 @@ namespace TithorAutomation
             }
         private bool ArchivoFueModificado(FileInfo informacion)
             {
-            if (archivoMasterActual == null ||
-                !archivoMasterActual.FechaModificacion.HasValue)
-                {
+            return MasterFueModificado(archivoMasterActual, informacion);
+            }
+
+        // Compara el archivo en disco con la fecha y el tamaño guardados al sincronizar.
+        private static bool MasterFueModificado(ArchivoMaster master, FileInfo informacion)
+            {
+            if (master == null || !master.FechaModificacion.HasValue)
                 return true;
-                }
 
-            DateTime fechaGuardada =
-                archivoMasterActual
-                    .FechaModificacion
-                    .Value
-                    .ToUniversalTime();
+            DateTime fechaGuardada = master.FechaModificacion.Value.ToUniversalTime();
+            double diferenciaSegundos = Math.Abs((informacion.LastWriteTimeUtc - fechaGuardada).TotalSeconds);
 
-            DateTime fechaActual =
-                informacion.LastWriteTimeUtc;
-
-            double diferenciaSegundos =
-                Math.Abs(
-                    (fechaActual - fechaGuardada).TotalSeconds
-                );
-
-            return diferenciaSegundos > 2 ||
-                   informacion.Length !=
-                   archivoMasterActual.TamanoArchivo;
+            return diferenciaSegundos > 2 || informacion.Length != master.TamanoArchivo;
             }
         private void btnSeleccionarMaster_Click(object sender, EventArgs e)
             {

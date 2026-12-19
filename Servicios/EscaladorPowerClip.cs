@@ -1077,22 +1077,11 @@ namespace TithorAutomation.Servicios
             string entorno = contexto;
             bool abierto = false;
             bool huboCambios = false;
-            bool eventosDesactivados = false;
-            bool optimizacionActivada = false;
-            bool eventosOriginales = true;
-            bool optimizacionOriginal = false;
+            SesionCorel sesion = null;
 
             try
                 {
-                if (corelApp != null)
-                    {
-                    eventosOriginales = corelApp.EventsEnabled;
-                    optimizacionOriginal = corelApp.Optimization;
-                    corelApp.EventsEnabled = false;
-                    eventosDesactivados = true;
-                    corelApp.Optimization = true;
-                    optimizacionActivada = true;
-                    }
+                sesion = SesionCorel.Iniciar(corelApp);
 
                 VGCore.Application aplicacion = corelApp ?? documento.Application;
                 double franjaBase = aplicacion.ConvertUnits(AltoFranjaBaseMm, cdrUnit.cdrMillimeter, documento.Unit);
@@ -1240,34 +1229,7 @@ namespace TithorAutomation.Servicios
                 }
             finally
                 {
-                if (corelApp != null)
-                    {
-                    try
-                        {
-                        if (optimizacionActivada)
-                            corelApp.Optimization = optimizacionOriginal;
-                        }
-                    catch
-                        {
-                        }
-
-                    try
-                        {
-                        if (eventosDesactivados)
-                            corelApp.EventsEnabled = eventosOriginales;
-                        }
-                    catch
-                        {
-                        }
-
-                    try
-                        {
-                        corelApp.ActiveWindow.Refresh();
-                        }
-                    catch
-                        {
-                        }
-                    }
+                sesion?.Dispose();
                 }
             }
         }
