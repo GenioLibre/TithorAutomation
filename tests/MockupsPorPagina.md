@@ -25,7 +25,7 @@ adicionales disponibles. Los destinos siguen siendo PowerClips nombrados
    Ranglan (varón y mujer, todos los cuellos): alto 293.79 mm y 286.816°, con el
    pivote en el punto más alto del PowerClip y los mismos signos.
    Solo en el frente, pivote 15 mm a la derecha de la página en la manga derecha
-   y 15 mm a la izquierda en la manga izquierda.
+   y 15 mm a la izquierda en la manga izquierda, y 32 mm por debajo del punto más alto.
 7. Aplicar otro diseño y exportar con Guardar todo. La vista genérica de configuración
    no se debe sobrescribir con los diseños aplicados.
 8. Cambiar a Fundas, cargar y aplicar: conserva su flujo y ajuste anteriores.
