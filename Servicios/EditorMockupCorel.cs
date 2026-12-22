@@ -152,21 +152,6 @@ namespace TithorAutomation.Servicios
                 : codigoCamiseta != null && codigoCamiseta.EndsWith("_espalda", StringComparison.Ordinal);
         }
 
-        // Ranglan, solo frente: pivote 15 mm hacia la derecha de la página en la
-        // manga derecha y hacia la izquierda en la manga izquierda.
-        private double PivoteHorizontalMangaMm(CampoMockup campo, Shape destino)
-        {
-            if (!EsRanglan() || EsMangaPosterior(destino)) return 0.0;
-            return campo.Referencia == "manga_corta_izquierda" ? -15.0 : 15.0;
-        }
-
-        // Distancia del pivote por debajo del punto más alto del PowerClip.
-        private double PivoteVerticalMangaMm(Shape destino)
-        {
-            if (!EsRanglan()) return 10.0;
-            return EsMangaPosterior(destino) ? 0.0 : 32.0;
-        }
-
         private double AnguloManga(CampoMockup campo, Shape destino)
         {
             bool posterior = EsMangaPosterior(destino);
@@ -177,28 +162,33 @@ namespace TithorAutomation.Servicios
             return izquierda == posterior ? angulo : -angulo;
         }
 
-        private void ColocarMangaCamiseta(VGCore.Application app, Shape copia, Shape destino, double anguloFinal, double pivoteHorizontalMm, double pivoteVerticalMm, Action<string> informar)
+        private void ColocarMangaCamiseta(VGCore.Application app, Shape copia, CampoMockup campo, Shape destino, Action<string> informar)
         {
+            double anguloFinal = AnguloManga(campo, destino);
+            bool ranglanFrente = EsRanglan() && !EsMangaPosterior(destino);
             informar("Preparando el marco de la manga");
             copia.RotateEx(-copia.RotationAngle, copia.CenterX, copia.CenterY);
             double altoMm = EsRanglan() ? 293.79 : 196.652;
             double alto = app.ConvertUnits(altoMm, cdrUnit.cdrMillimeter, documento.Unit);
-            double desplazamiento = app.ConvertUnits(pivoteVerticalMm, cdrUnit.cdrMillimeter, documento.Unit);
             double ancho = copia.SizeWidth * alto / copia.SizeHeight;
             if (!DimensionValida(ancho)) throw new InvalidOperationException("La manga no tiene un marco válido.");
             double x, y;
-            informar("Calculando el punto superior del contorno");
-            ObtenerPuntoSuperior(destino, out x, out y);
+            informar("Calculando el punto de apoyo del contorno");
+            // Ranglan de frente: extremo izquierdo para la manga derecha y extremo
+            // derecho para la izquierda. En los demás casos, el punto más alto.
+            if (ranglanFrente) ObtenerPuntoExtremo(destino, campo.Referencia == "manga_corta_izquierda" ? 1 : -1, 0, out x, out y);
+            else ObtenerPuntoExtremo(destino, 0, 1, out x, out y);
             informar("Escalando la manga a " + altoMm.ToString(System.Globalization.CultureInfo.InvariantCulture) + " mm de alto");
             copia.SetSize(ancho, alto);
             copia.CenterX = x;
-            copia.CenterY = y - alto / 2.0;
-            // Conservar la alineación superior previa; mover solo el pivote antes de girar.
-            double pivoteX = x + app.ConvertUnits(pivoteHorizontalMm, cdrUnit.cdrMillimeter, documento.Unit);
-            double pivoteY = y - desplazamiento;
+            // Ranglan de frente: el medio de la base va en el punto de apoyo.
+            // En los demás casos, el medio del borde superior.
+            copia.CenterY = ranglanFrente ? y + alto / 2.0 : y - alto / 2.0;
+            // La clásica baja solo el pivote 10 mm; la ranglan gira en el punto de apoyo.
+            double pivoteY = EsRanglan() ? y : y - app.ConvertUnits(10.0, cdrUnit.cdrMillimeter, documento.Unit);
             informar("Rotando la manga a " + anguloFinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + " grados");
-            copia.RotateEx(anguloFinal - copia.RotationAngle, pivoteX, pivoteY);
-            copia.RotationCenterX = pivoteX;
+            copia.RotateEx(anguloFinal - copia.RotationAngle, x, pivoteY);
+            copia.RotationCenterX = x;
             copia.RotationCenterY = pivoteY;
             ReemplazarContenidoMockup(copia, destino, informar);
         }
@@ -220,23 +210,27 @@ namespace TithorAutomation.Servicios
             for (int i = anteriores.Count - 1; i >= 0; i--) anteriores[i].Delete();
         }
 
-        private static void ObtenerPuntoSuperior(Shape destino, out double x, out double y)
+        // Punto del contorno más lejano en una dirección de los ejes: (0, 1) arriba,
+        // (-1, 0) izquierda, (1, 0) derecha.
+        private static void ObtenerPuntoExtremo(Shape destino, int dirX, int dirY, out double x, out double y)
         {
             Curve curva = destino.DisplayCurve;
             if (curva == null || curva.Segments.Count == 0)
                 throw new InvalidOperationException("No se pudo leer el contorno de " + destino.Name + ".");
             x = 0;
-            y = double.NegativeInfinity;
-            double centro = destino.CenterX;
-            // Cada segmento es lineal o Bézier cúbico. Resolver dy/dt incluye máximos
+            y = 0;
+            double maximo = double.NegativeInfinity;
+            double menorDistancia = double.PositiveInfinity;
+            Func<VGCore.Point, double> avance = p => p.x * dirX + p.y * dirY;
+            // Cada segmento es lineal o Bézier cúbico. Resolver la derivada incluye máximos
             // entre nodos; el centro del bounding box no necesariamente está en el contorno.
             for (int i = 1; i <= curva.Segments.Count; i++)
             {
                 Segment segmento = curva.Segments[i];
-                double y0 = segmento.GetPointAt(0, cdrSegmentOffsetType.cdrParamSegmentOffset).y;
-                double d1 = segmento.GetPointAt(1.0 / 3, cdrSegmentOffsetType.cdrParamSegmentOffset).y - y0;
-                double d2 = segmento.GetPointAt(2.0 / 3, cdrSegmentOffsetType.cdrParamSegmentOffset).y - y0;
-                double d3 = segmento.GetPointAt(1, cdrSegmentOffsetType.cdrParamSegmentOffset).y - y0;
+                double v0 = avance(segmento.GetPointAt(0, cdrSegmentOffsetType.cdrParamSegmentOffset));
+                double d1 = avance(segmento.GetPointAt(1.0 / 3, cdrSegmentOffsetType.cdrParamSegmentOffset)) - v0;
+                double d2 = avance(segmento.GetPointAt(2.0 / 3, cdrSegmentOffsetType.cdrParamSegmentOffset)) - v0;
+                double d3 = avance(segmento.GetPointAt(1, cdrSegmentOffsetType.cdrParamSegmentOffset)) - v0;
                 double a = 4.5 * (d3 - 3 * d2 + 3 * d1);
                 double b = 4.5 * (d2 - 2 * d1) - a;
                 double c = d3 - a - b;
@@ -259,12 +253,14 @@ namespace TithorAutomation.Servicios
                 foreach (double t in candidatos.Where(v => v >= 0 && v <= 1))
                 {
                     VGCore.Point punto = segmento.GetPointAt(t, cdrSegmentOffsetType.cdrParamSegmentOffset);
-                    double px = punto.x, py = punto.y;
-                    if (py > y + tolerancia || (Math.Abs(py - y) <= tolerancia && Math.Abs(px - centro) < Math.Abs(x - centro)))
-                    { x = px; y = py; }
+                    double valor = avance(punto);
+                    // En empates, preferir el punto más cercano al centro del destino.
+                    double distancia = dirX == 0 ? Math.Abs(punto.x - destino.CenterX) : Math.Abs(punto.y - destino.CenterY);
+                    if (valor > maximo + tolerancia || (Math.Abs(valor - maximo) <= tolerancia && distancia < menorDistancia))
+                    { x = punto.x; y = punto.y; maximo = valor; menorDistancia = distancia; }
                 }
             }
-            if (double.IsNaN(y) || double.IsInfinity(y)) throw new InvalidOperationException("No se encontró el punto superior de la manga.");
+            if (double.IsNaN(maximo) || double.IsInfinity(maximo)) throw new InvalidOperationException("No se encontró el punto de apoyo de la manga.");
         }
 
         public void Cargar(VGCore.Application app, string rutaMaster, Mockup mockup, OpcionesMockupCamiseta opciones = null)
@@ -594,8 +590,7 @@ namespace TithorAutomation.Servicios
                         }
                         if (EsMangaCamiseta(tarea))
                         {
-                            double angulo = AnguloManga(tarea, destino);
-                            ColocarMangaCamiseta(app, copia, destino, angulo, PivoteHorizontalMangaMm(tarea, destino), PivoteVerticalMangaMm(destino), valor => etapa = valor);
+                            ColocarMangaCamiseta(app, copia, tarea, destino, valor => etapa = valor);
                             continue;
                         }
                         etapa = "Midiendo el marco del diseño y el PowerClip de destino";
