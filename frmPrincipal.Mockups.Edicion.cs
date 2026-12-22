@@ -323,6 +323,8 @@ namespace TithorAutomation
                 resultadosMockup.Add(resultadoMockupActual);
                 MostrarPiezasMockup();
                 lblEstadoEditorMockup.Text = "Mockup preparado. Active su documento de diseños y pulse Aplicar diseño.";
+                if (editorMockup.Aviso != null)
+                    MessageBox.Show(this, editorMockup.Aviso, "Mockups", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             });
         }
 

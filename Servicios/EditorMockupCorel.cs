@@ -27,6 +27,7 @@ namespace TithorAutomation.Servicios
         private readonly HashSet<string> ribsFrente = new HashSet<string>();
         private readonly HashSet<string> mangasFrente = new HashSet<string>();
         public bool RequiereRecargar { get; private set; }
+        public string Aviso { get; private set; }
         private string carpetaTemporal;
         public List<CampoMockup> Campos { get; private set; } = new List<CampoMockup>();
         public Document Documento { get { return documento; } }
@@ -112,13 +113,39 @@ namespace TithorAutomation.Servicios
             return campos.Values.ToList();
         }
 
+        // Un PowerClip también se acepta con nombres como rib_cuello, rib_frente o rib1.
+        // Las curvas sueltas exigen el nombre exacto para no rellenar decoración.
+        private static bool EsRibCamiseta(Shape objeto, string nombre)
+        {
+            if (AdaptadorRibMockup.EsNombre(nombre)) return true;
+            return objeto.PowerClip != null && nombre.Split('_').Any(x => x.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9') == "rib");
+        }
+
+        private static List<string> PowerClipsSinUso(Shapes objetos)
+        {
+            var nombres = new List<string>();
+            for (int i = 1; i <= objetos.Count; i++)
+            {
+                Shape objeto = objetos[i];
+                string nombre = Normalizar(objeto.Name);
+                if (objeto.PowerClip == null)
+                {
+                    if (objeto.Type == cdrShapeType.cdrGroupShape) nombres.AddRange(PowerClipsSinUso(objeto.Shapes));
+                }
+                else if (nombre != "frente" && nombre != "espalda" && nombre != "manga_corta_izquierda" &&
+                    nombre != "manga_corta_derecha" && !EsRibCamiseta(objeto, nombre))
+                    nombres.Add(string.IsNullOrWhiteSpace(objeto.Name) ? "(sin nombre)" : objeto.Name);
+            }
+            return nombres;
+        }
+
         private static void RecogerCamposCamiseta(Shapes objetos, Dictionary<string, CampoMockup> campos)
         {
             for (int i = 1; i <= objetos.Count; i++)
             {
                 Shape objeto = objetos[i];
                 string nombre = Normalizar(objeto.Name);
-                bool rib = AdaptadorRibMockup.EsNombre(nombre);
+                bool rib = EsRibCamiseta(objeto, nombre);
                 bool pieza = rib || nombre == "frente" || nombre == "espalda" || nombre == "manga_corta_izquierda" || nombre == "manga_corta_derecha";
                 if (pieza)
                 {
@@ -269,6 +296,7 @@ namespace TithorAutomation.Servicios
             if (!File.Exists(rutaMaster)) throw new FileNotFoundException("No se encuentra el master de mockups.", rutaMaster);
             Dispose();
             RequiereRecargar = false;
+            Aviso = null;
             carpetaTemporal = Path.Combine(Path.GetTempPath(), "TithorMockup_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(carpetaTemporal);
             string copia = Path.Combine(carpetaTemporal, "Mockup_trabajo.cdr");
@@ -443,6 +471,13 @@ namespace TithorAutomation.Servicios
                     if (!seleccion.Any(x => Normalizar(x.Item2.Name) == Normalizar(entrada.Item2.Name))) entrada.Item2.Delete();
                 Campos = campos.Values.ToList();
                 capaTrabajo = seleccion[0].Item1;
+                if (ribsFrente.Count == 0 && (opciones.Tipo == "ranglan" || campos.ContainsKey("rib")))
+                {
+                    Shape frente = seleccion.First(x => !VarianteMockupCamiseta.DesdeCodigo(Normalizar(x.Item2.Name)).EsEspalda).Item2;
+                    List<string> sinUso = PowerClipsSinUso(frente.Shapes);
+                    Aviso = "El grupo " + frente.Name + " no tiene un PowerClip llamado rib: el cuello del frente no recibirá diseño." +
+                        (sinUso.Count == 0 ? "" : "\n\nPowerClips del frente que no se usan: " + string.Join(", ", sinUso) + ".");
+                }
             }
             else
             {
@@ -604,6 +639,11 @@ namespace TithorAutomation.Servicios
                         if (!DimensionValida(anchoCopia) || !DimensionValida(altoCopia))
                             throw new InvalidOperationException("La referencia " + tarea.Referencia + " no tiene dimensiones válidas.");
                         double altoFinal = altoCopia * (anchoFinal / anchoCopia);
+                        // Ranglan: cubrir también el alto del PowerClip, sin deformar.
+                        bool cubrirAlto = EsRanglan() && (tarea.Referencia == "frente" || tarea.Referencia == "espalda");
+                        if (cubrirAlto)
+                            EscaladorPowerClip.CalcularTamanoCobertura(anchoCopia, altoCopia,
+                                destino.SizeWidth, destino.SizeHeight, out anchoFinal, out altoFinal);
                         if (!DimensionValida(altoFinal))
                             throw new InvalidOperationException("No se pudo calcular el tamaño de " + tarea.Referencia + ".");
                         double x = destino.CenterX;
@@ -622,6 +662,12 @@ namespace TithorAutomation.Servicios
                             copia.SetSize(anchoFinal, altoFinal);
                             copia.CenterX = destino.CenterX;
                             copia.CenterY = destino.CenterY - destino.SizeHeight / 2.0 + copia.SizeHeight / 2.0;
+                        }
+                        else if (cubrirAlto)
+                        {
+                            copia.SetSize(anchoFinal, altoFinal);
+                            copia.CenterX = destino.CenterX;
+                            copia.CenterY = destino.CenterY + destino.SizeHeight / 2.0 - copia.SizeHeight / 2.0;
                         }
                     }
                 }
