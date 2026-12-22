@@ -19,16 +19,16 @@ adicionales disponibles. Los destinos siguen siendo PowerClips nombrados
 5. Cancelar el formulario: no abre documentos ni descarta resultados anteriores.
    Short, tipo de short y medias aparecen deshabilitados, pendientes de implementación.
 6. En lote, una capa de origen con frente, espalda y ambas mangas reemplaza
-   ambos juegos de mangas del clásico varón (todos los cuellos): alto 196.652 mm y pivote
-   10 mm debajo del centro superior. Frente: derecha +294.088°, izquierda
-   −294.088°. Espalda: derecha −294.088°, izquierda +294.088°.
-   Clásico mujer/dama: alto 134.755 mm y 294.72°, con el mismo pivote y signos.
-   Ranglan (varón y mujer, todos los cuellos): alto 298 mm; giro de 286.816° en varón
-   y 296.111° en mujer/dama, con los
-   mismos signos. El medio de la base de la manga va en un extremo del PowerClip.
-   Frente: derecha al punto más a la izquierda, izquierda al punto más a la derecha.
-   Espalda: izquierda al punto más a la izquierda, derecha al punto más a la derecha.
-   El pivote queda 4 mm por encima de ese punto.
+   ambos juegos de mangas en todos los cuellos. Alto y giro de la manga:
+   - Clásico varón: 196.652 mm y 294.088°. Clásico mujer/dama: 134.755 mm y 294.72°.
+   - Ranglan varón: 298 mm y 286.816°. Ranglan mujer/dama: 298 mm y 296.111°.
+
+   En todas, el medio de la base de la manga va en un extremo del PowerClip y el
+   pivote queda 4 mm por encima de ese punto.
+   Frente: derecha al punto más a la izquierda con giro positivo; izquierda al punto
+   más a la derecha con giro negativo.
+   Espalda: izquierda al punto más a la izquierda con giro positivo; derecha al punto
+   más a la derecha con giro negativo.
    Frente y espalda ranglan cubren ancho y alto del PowerClip con al menos 5 mm de
    más (2.5 mm por arriba), sin deformarse; lo que sobra se recorta. Si el frente no tiene un PowerClip de rib, Preparar muestra un
    aviso con los PowerClips que no reconoce. Se aceptan rib_cuello, rib_frente o rib1.

@@ -201,28 +201,23 @@ namespace TithorAutomation.Servicios
         private void ColocarMangaCamiseta(VGCore.Application app, Shape copia, CampoMockup campo, Shape destino, Action<string> informar)
         {
             double anguloFinal = AnguloManga(campo, destino);
-            bool ranglan = EsRanglan();
             informar("Preparando el marco de la manga");
             copia.RotateEx(-copia.RotationAngle, copia.CenterX, copia.CenterY);
-            double altoMm = ranglan ? 298.0 : EsCorteMujer() ? 134.755 : 196.652;
+            double altoMm = EsRanglan() ? 298.0 : EsCorteMujer() ? 134.755 : 196.652;
             double alto = app.ConvertUnits(altoMm, cdrUnit.cdrMillimeter, documento.Unit);
             double ancho = copia.SizeWidth * alto / copia.SizeHeight;
             if (!DimensionValida(ancho)) throw new InvalidOperationException("La manga no tiene un marco válido.");
             double x, y;
             informar("Calculando el punto de apoyo del contorno");
-            // Ranglan: con giro positivo (derecha de frente, izquierda de espalda) el
-            // extremo izquierdo; con giro negativo, el derecho. Clásica: el punto más alto.
-            if (ranglan) ObtenerPuntoExtremo(destino, anguloFinal > 0 ? -1 : 1, 0, out x, out y);
-            else ObtenerPuntoExtremo(destino, 0, 1, out x, out y);
+            // Con giro positivo (derecha de frente, izquierda de espalda) el extremo
+            // izquierdo; con giro negativo, el derecho.
+            ObtenerPuntoExtremo(destino, anguloFinal > 0 ? -1 : 1, out x, out y);
             informar("Escalando la manga a " + altoMm.ToString(System.Globalization.CultureInfo.InvariantCulture) + " mm de alto");
             copia.SetSize(ancho, alto);
             copia.CenterX = x;
-            // En el punto de apoyo va el medio de la base (ranglan) o del borde superior (clásica).
-            copia.CenterY = ranglan ? y + alto / 2.0 : y - alto / 2.0;
-            // Mover solo el pivote: la ranglan lo sube 4 mm y la clásica lo baja 10 mm.
-            double pivoteY = ranglan
-                ? y + app.ConvertUnits(4.0, cdrUnit.cdrMillimeter, documento.Unit)
-                : y - app.ConvertUnits(10.0, cdrUnit.cdrMillimeter, documento.Unit);
+            // En el punto de apoyo va el medio de la base; el pivote queda 4 mm por encima.
+            copia.CenterY = y + alto / 2.0;
+            double pivoteY = y + app.ConvertUnits(4.0, cdrUnit.cdrMillimeter, documento.Unit);
             informar("Rotando la manga a " + anguloFinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + " grados");
             copia.RotateEx(anguloFinal - copia.RotationAngle, x, pivoteY);
             copia.RotationCenterX = x;
@@ -247,9 +242,8 @@ namespace TithorAutomation.Servicios
             for (int i = anteriores.Count - 1; i >= 0; i--) anteriores[i].Delete();
         }
 
-        // Punto del contorno más lejano en una dirección de los ejes: (0, 1) arriba,
-        // (-1, 0) izquierda, (1, 0) derecha.
-        private static void ObtenerPuntoExtremo(Shape destino, int dirX, int dirY, out double x, out double y)
+        // Punto del contorno más a la izquierda (-1) o más a la derecha (1).
+        private static void ObtenerPuntoExtremo(Shape destino, int direccion, out double x, out double y)
         {
             Curve curva = destino.DisplayCurve;
             if (curva == null || curva.Segments.Count == 0)
@@ -258,7 +252,7 @@ namespace TithorAutomation.Servicios
             y = 0;
             double maximo = double.NegativeInfinity;
             double menorDistancia = double.PositiveInfinity;
-            Func<VGCore.Point, double> avance = p => p.x * dirX + p.y * dirY;
+            Func<VGCore.Point, double> avance = p => p.x * direccion;
             // Cada segmento es lineal o Bézier cúbico. Resolver la derivada incluye máximos
             // entre nodos; el centro del bounding box no necesariamente está en el contorno.
             for (int i = 1; i <= curva.Segments.Count; i++)
@@ -292,7 +286,7 @@ namespace TithorAutomation.Servicios
                     VGCore.Point punto = segmento.GetPointAt(t, cdrSegmentOffsetType.cdrParamSegmentOffset);
                     double valor = avance(punto);
                     // En empates, preferir el punto más cercano al centro del destino.
-                    double distancia = dirX == 0 ? Math.Abs(punto.x - destino.CenterX) : Math.Abs(punto.y - destino.CenterY);
+                    double distancia = Math.Abs(punto.y - destino.CenterY);
                     if (valor > maximo + tolerancia || (Math.Abs(valor - maximo) <= tolerancia && distancia < menorDistancia))
                     { x = punto.x; y = punto.y; maximo = valor; menorDistancia = distancia; }
                 }
