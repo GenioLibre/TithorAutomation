@@ -19,9 +19,10 @@ adicionales disponibles. Los destinos siguen siendo PowerClips nombrados
 5. Cancelar el formulario: no abre documentos ni descarta resultados anteriores.
    Short, tipo de short y medias aparecen deshabilitados, pendientes de implementación.
 6. En lote, una capa de origen con frente, espalda y ambas mangas reemplaza
-   ambos juegos de mangas del clásico (varón y mujer, todos los cuellos): alto 196.652 mm y pivote
+   ambos juegos de mangas del clásico varón (todos los cuellos): alto 196.652 mm y pivote
    10 mm debajo del centro superior. Frente: derecha +294.088°, izquierda
    −294.088°. Espalda: derecha −294.088°, izquierda +294.088°.
+   Clásico mujer/dama: alto 134.755 mm y 294.72°, con el mismo pivote y signos.
    Ranglan (varón y mujer, todos los cuellos): alto 298 mm; giro de 286.816° en varón
    y 296.111° en mujer/dama, con los
    mismos signos. El medio de la base de la manga va en un extremo del PowerClip.

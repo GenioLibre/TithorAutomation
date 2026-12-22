@@ -166,6 +166,12 @@ namespace TithorAutomation.Servicios
             return codigoCamiseta != null && codigoCamiseta.StartsWith("ranglan_", StringComparison.Ordinal);
         }
 
+        private bool EsCorteMujer()
+        {
+            // DesdeCodigo unifica dama y mujer.
+            return VarianteMockupCamiseta.DesdeCodigo(codigoCamiseta)?.Corte == "mujer";
+        }
+
         private bool EsMangaCamiseta(CampoMockup campo)
         {
             // Todas las variantes: clásico y ranglan, varón y mujer, cualquier cuello.
@@ -186,9 +192,9 @@ namespace TithorAutomation.Servicios
             bool izquierda = campo.Referencia == "manga_corta_izquierda";
             // Frente: derecha positiva, izquierda negativa.
             // Espalda: izquierda positiva, derecha negativa.
-            // DesdeCodigo unifica dama y mujer.
-            double angulo = !EsRanglan() ? 294.088
-                : VarianteMockupCamiseta.DesdeCodigo(codigoCamiseta)?.Corte == "mujer" ? 296.111 : 286.816;
+            double angulo = EsRanglan()
+                ? (EsCorteMujer() ? 296.111 : 286.816)
+                : (EsCorteMujer() ? 294.72 : 294.088);
             return izquierda == posterior ? angulo : -angulo;
         }
 
@@ -198,7 +204,7 @@ namespace TithorAutomation.Servicios
             bool ranglan = EsRanglan();
             informar("Preparando el marco de la manga");
             copia.RotateEx(-copia.RotationAngle, copia.CenterX, copia.CenterY);
-            double altoMm = ranglan ? 298.0 : 196.652;
+            double altoMm = ranglan ? 298.0 : EsCorteMujer() ? 134.755 : 196.652;
             double alto = app.ConvertUnits(altoMm, cdrUnit.cdrMillimeter, documento.Unit);
             double ancho = copia.SizeWidth * alto / copia.SizeHeight;
             if (!DimensionValida(ancho)) throw new InvalidOperationException("La manga no tiene un marco válido.");
