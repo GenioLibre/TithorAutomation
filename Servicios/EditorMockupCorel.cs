@@ -185,7 +185,9 @@ namespace TithorAutomation.Servicios
             bool izquierda = campo.Referencia == "manga_corta_izquierda";
             // Frente: derecha positiva, izquierda negativa.
             // Espalda: izquierda positiva, derecha negativa.
-            double angulo = EsRanglan() ? 286.816 : 294.088;
+            // DesdeCodigo unifica dama y mujer.
+            double angulo = !EsRanglan() ? 294.088
+                : VarianteMockupCamiseta.DesdeCodigo(codigoCamiseta)?.Corte == "mujer" ? 296.111 : 286.816;
             return izquierda == posterior ? angulo : -angulo;
         }
 
