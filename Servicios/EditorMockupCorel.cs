@@ -161,7 +161,7 @@ namespace TithorAutomation.Servicios
         {
             informar("Preparando el marco de la manga");
             copia.RotateEx(-copia.RotationAngle, copia.CenterX, copia.CenterY);
-            double altoMm = EsRanglan() ? 293.79 : 196.652;
+            double altoMm = EsRanglan() ? 268.0 : 196.652;
             double alto = app.ConvertUnits(altoMm, cdrUnit.cdrMillimeter, documento.Unit);
             double desplazamiento = app.ConvertUnits(EsRanglan() ? 0.0 : 10.0, cdrUnit.cdrMillimeter, documento.Unit);
             double ancho = copia.SizeWidth * alto / copia.SizeHeight;
