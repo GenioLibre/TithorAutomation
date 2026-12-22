@@ -22,11 +22,11 @@ adicionales disponibles. Los destinos siguen siendo PowerClips nombrados
    ambos juegos de mangas del clásico varón V/redondo: alto 196.652 mm y pivote
    10 mm debajo del centro superior. Frente: derecha +294.088°, izquierda
    −294.088°. Espalda: derecha −294.088°, izquierda +294.088°.
-   Ranglan (varón y mujer, todos los cuellos): alto 293.79 mm y 286.816°, con los
-   mismos signos. Frente: el medio de la base de la manga va en el punto más a la
-   izquierda del PowerClip (manga derecha) o más a la derecha (manga izquierda).
-   Espalda: el medio del borde superior va en el punto más alto. En ambas vistas el
-   pivote queda 5 mm por encima de ese punto.
+   Ranglan (varón y mujer, todos los cuellos): alto 295 mm y 286.816°, con los
+   mismos signos. El medio de la base de la manga va en un extremo del PowerClip.
+   Frente: derecha al punto más a la izquierda, izquierda al punto más a la derecha.
+   Espalda: izquierda al punto más a la izquierda, derecha al punto más a la derecha.
+   El pivote queda 5 mm por encima de ese punto.
 7. Aplicar otro diseño y exportar con Guardar todo. La vista genérica de configuración
    no se debe sobrescribir con los diseños aplicados.
 8. Cambiar a Fundas, cargar y aplicar: conserva su flujo y ajuste anteriores.

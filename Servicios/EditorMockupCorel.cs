@@ -165,27 +165,26 @@ namespace TithorAutomation.Servicios
         private void ColocarMangaCamiseta(VGCore.Application app, Shape copia, CampoMockup campo, Shape destino, Action<string> informar)
         {
             double anguloFinal = AnguloManga(campo, destino);
-            bool ranglanFrente = EsRanglan() && !EsMangaPosterior(destino);
+            bool ranglan = EsRanglan();
             informar("Preparando el marco de la manga");
             copia.RotateEx(-copia.RotationAngle, copia.CenterX, copia.CenterY);
-            double altoMm = EsRanglan() ? 293.79 : 196.652;
+            double altoMm = ranglan ? 295.0 : 196.652;
             double alto = app.ConvertUnits(altoMm, cdrUnit.cdrMillimeter, documento.Unit);
             double ancho = copia.SizeWidth * alto / copia.SizeHeight;
             if (!DimensionValida(ancho)) throw new InvalidOperationException("La manga no tiene un marco válido.");
             double x, y;
             informar("Calculando el punto de apoyo del contorno");
-            // Ranglan de frente: extremo izquierdo para la manga derecha y extremo
-            // derecho para la izquierda. En los demás casos, el punto más alto.
-            if (ranglanFrente) ObtenerPuntoExtremo(destino, campo.Referencia == "manga_corta_izquierda" ? 1 : -1, 0, out x, out y);
+            // Ranglan: con giro positivo (derecha de frente, izquierda de espalda) el
+            // extremo izquierdo; con giro negativo, el derecho. Clásica: el punto más alto.
+            if (ranglan) ObtenerPuntoExtremo(destino, anguloFinal > 0 ? -1 : 1, 0, out x, out y);
             else ObtenerPuntoExtremo(destino, 0, 1, out x, out y);
             informar("Escalando la manga a " + altoMm.ToString(System.Globalization.CultureInfo.InvariantCulture) + " mm de alto");
             copia.SetSize(ancho, alto);
             copia.CenterX = x;
-            // Ranglan de frente: el medio de la base va en el punto de apoyo.
-            // En los demás casos, el medio del borde superior.
-            copia.CenterY = ranglanFrente ? y + alto / 2.0 : y - alto / 2.0;
+            // En el punto de apoyo va el medio de la base (ranglan) o del borde superior (clásica).
+            copia.CenterY = ranglan ? y + alto / 2.0 : y - alto / 2.0;
             // Mover solo el pivote: la ranglan lo sube 5 mm y la clásica lo baja 10 mm.
-            double pivoteY = EsRanglan()
+            double pivoteY = ranglan
                 ? y + app.ConvertUnits(5.0, cdrUnit.cdrMillimeter, documento.Unit)
                 : y - app.ConvertUnits(10.0, cdrUnit.cdrMillimeter, documento.Unit);
             informar("Rotando la manga a " + anguloFinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + " grados");
