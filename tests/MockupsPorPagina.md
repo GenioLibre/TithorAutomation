@@ -20,7 +20,7 @@ adicionales disponibles. Los destinos siguen siendo PowerClips nombrados
    Short, tipo de short y medias aparecen deshabilitados, pendientes de implementación.
 6. En lote, una capa de origen con frente, espalda y ambas mangas reemplaza
    ambos juegos de mangas en todos los cuellos. Alto y giro de la manga:
-   - Clásico varón: 178 mm y 294.088°. Clásico mujer/dama: 134.755 mm y 294.72°.
+   - Clásico varón: 178 mm y 294.088°. Clásico mujer/dama: 140 mm y 294.72°.
    - Ranglan varón: 298 mm y 286.816°. Ranglan mujer/dama: 298 mm y 296.111°.
 
    En todas, el medio de la base de la manga va en un extremo del PowerClip y el
