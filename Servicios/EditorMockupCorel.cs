@@ -210,9 +210,9 @@ namespace TithorAutomation.Servicios
             copia.CenterX = x;
             // En el punto de apoyo va el medio de la base (ranglan) o del borde superior (clásica).
             copia.CenterY = ranglan ? y + alto / 2.0 : y - alto / 2.0;
-            // Mover solo el pivote: la ranglan lo sube 5 mm y la clásica lo baja 10 mm.
+            // Mover solo el pivote: la ranglan lo sube 4 mm y la clásica lo baja 10 mm.
             double pivoteY = ranglan
-                ? y + app.ConvertUnits(5.0, cdrUnit.cdrMillimeter, documento.Unit)
+                ? y + app.ConvertUnits(4.0, cdrUnit.cdrMillimeter, documento.Unit)
                 : y - app.ConvertUnits(10.0, cdrUnit.cdrMillimeter, documento.Unit);
             informar("Rotando la manga a " + anguloFinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + " grados");
             copia.RotateEx(anguloFinal - copia.RotationAngle, x, pivoteY);

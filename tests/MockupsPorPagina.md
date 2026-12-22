@@ -26,7 +26,7 @@ adicionales disponibles. Los destinos siguen siendo PowerClips nombrados
    mismos signos. El medio de la base de la manga va en un extremo del PowerClip.
    Frente: derecha al punto más a la izquierda, izquierda al punto más a la derecha.
    Espalda: izquierda al punto más a la izquierda, derecha al punto más a la derecha.
-   El pivote queda 5 mm por encima de ese punto.
+   El pivote queda 4 mm por encima de ese punto.
    Frente y espalda ranglan cubren ancho y alto del PowerClip con al menos 5 mm de
    más (2.5 mm por arriba), sin deformarse; lo que sobra se recorta. Si el frente no tiene un PowerClip de rib, Preparar muestra un
    aviso con los PowerClips que no reconoce. Se aceptan rib_cuello, rib_frente o rib1.
