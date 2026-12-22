@@ -168,7 +168,8 @@ namespace TithorAutomation.Servicios
 
         private bool EsMangaCamiseta(CampoMockup campo)
         {
-            return (EsRanglan() || codigoCamiseta == "clasico_varon_v" || codigoCamiseta == "clasico_varon_redondo" || codigoCamiseta == "clasico_varon_espalda")
+            // Todas las variantes: clásico y ranglan, varón y mujer, cualquier cuello.
+            return codigoCamiseta != null
                 && (campo.Referencia == "manga_corta_derecha" || campo.Referencia == "manga_corta_izquierda");
         }
 
