@@ -639,15 +639,17 @@ namespace TithorAutomation.Servicios
                         if (!DimensionValida(anchoCopia) || !DimensionValida(altoCopia))
                             throw new InvalidOperationException("La referencia " + tarea.Referencia + " no tiene dimensiones válidas.");
                         double altoFinal = altoCopia * (anchoFinal / anchoCopia);
-                        // Ranglan: cubrir también el alto del PowerClip, sin deformar.
+                        // Ranglan: cubrir ancho y alto del PowerClip con 5 mm de más, sin deformar.
                         bool cubrirAlto = EsRanglan() && (tarea.Referencia == "frente" || tarea.Referencia == "espalda");
+                        double extra = cubrirAlto ? app.ConvertUnits(5.0, cdrUnit.cdrMillimeter, documento.Unit) : 0.0;
                         if (cubrirAlto)
                             EscaladorPowerClip.CalcularTamanoCobertura(anchoCopia, altoCopia,
-                                destino.SizeWidth, destino.SizeHeight, out anchoFinal, out altoFinal);
+                                destino.SizeWidth + extra, destino.SizeHeight + extra, out anchoFinal, out altoFinal);
                         if (!DimensionValida(altoFinal))
                             throw new InvalidOperationException("No se pudo calcular el tamaño de " + tarea.Referencia + ".");
                         double x = destino.CenterX;
-                        double bordeSuperior = destino.CenterY + destino.SizeHeight / 2.0;
+                        // Repartir el sobrante: la mitad de los 5 mm queda por encima del borde.
+                        double bordeSuperior = destino.CenterY + destino.SizeHeight / 2.0 + extra / 2.0;
                         etapa = "Escalando y alineando el diseño";
                         copia.SetSize(anchoFinal, altoFinal);
                         copia.CenterX = x;
@@ -667,7 +669,7 @@ namespace TithorAutomation.Servicios
                         {
                             copia.SetSize(anchoFinal, altoFinal);
                             copia.CenterX = destino.CenterX;
-                            copia.CenterY = destino.CenterY + destino.SizeHeight / 2.0 - copia.SizeHeight / 2.0;
+                            copia.CenterY = bordeSuperior - copia.SizeHeight / 2.0;
                         }
                     }
                 }

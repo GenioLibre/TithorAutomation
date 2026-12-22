@@ -27,8 +27,8 @@ adicionales disponibles. Los destinos siguen siendo PowerClips nombrados
    Frente: derecha al punto más a la izquierda, izquierda al punto más a la derecha.
    Espalda: izquierda al punto más a la izquierda, derecha al punto más a la derecha.
    El pivote queda 5 mm por encima de ese punto.
-   Frente y espalda ranglan cubren ancho y alto del PowerClip sin deformarse; lo que
-   sobra se recorta. Si el frente no tiene un PowerClip de rib, Preparar muestra un
+   Frente y espalda ranglan cubren ancho y alto del PowerClip con al menos 5 mm de
+   más (2.5 mm por arriba), sin deformarse; lo que sobra se recorta. Si el frente no tiene un PowerClip de rib, Preparar muestra un
    aviso con los PowerClips que no reconoce. Se aceptan rib_cuello, rib_frente o rib1.
 7. Aplicar otro diseño y exportar con Guardar todo. La vista genérica de configuración
    no se debe sobrescribir con los diseños aplicados.
