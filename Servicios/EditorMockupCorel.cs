@@ -161,14 +161,15 @@ namespace TithorAutomation.Servicios
         {
             informar("Preparando el marco de la manga");
             copia.RotateEx(-copia.RotationAngle, copia.CenterX, copia.CenterY);
-            double alto = app.ConvertUnits(196.652, cdrUnit.cdrMillimeter, documento.Unit);
+            double altoMm = EsRanglan() ? 422.6 : 196.652;
+            double alto = app.ConvertUnits(altoMm, cdrUnit.cdrMillimeter, documento.Unit);
             double desplazamiento = app.ConvertUnits(10.0, cdrUnit.cdrMillimeter, documento.Unit);
             double ancho = copia.SizeWidth * alto / copia.SizeHeight;
             if (!DimensionValida(ancho)) throw new InvalidOperationException("La manga no tiene un marco válido.");
             double x, y;
             informar("Calculando el punto superior del contorno");
             ObtenerPuntoSuperior(destino, out x, out y);
-            informar("Escalando la manga a 196.652 mm de alto");
+            informar("Escalando la manga a " + altoMm.ToString(System.Globalization.CultureInfo.InvariantCulture) + " mm de alto");
             copia.SetSize(ancho, alto);
             copia.CenterX = x;
             copia.CenterY = y - alto / 2.0;
