@@ -168,7 +168,7 @@ namespace TithorAutomation.Servicios
             bool ranglan = EsRanglan();
             informar("Preparando el marco de la manga");
             copia.RotateEx(-copia.RotationAngle, copia.CenterX, copia.CenterY);
-            double altoMm = ranglan ? 295.0 : 196.652;
+            double altoMm = ranglan ? 298.0 : 196.652;
             double alto = app.ConvertUnits(altoMm, cdrUnit.cdrMillimeter, documento.Unit);
             double ancho = copia.SizeWidth * alto / copia.SizeHeight;
             if (!DimensionValida(ancho)) throw new InvalidOperationException("La manga no tiene un marco válido.");
