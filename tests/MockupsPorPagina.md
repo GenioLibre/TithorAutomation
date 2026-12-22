@@ -23,7 +23,7 @@ adicionales disponibles. Los destinos siguen siendo PowerClips nombrados
    10 mm debajo del centro superior. Frente: derecha +294.088°, izquierda
    −294.088°. Espalda: derecha −294.088°, izquierda +294.088°.
    Ranglan (varón y mujer, todos los cuellos): alto 273 mm y 286.816°, con el
-   mismo pivote y los mismos signos.
+   pivote en el punto más alto del PowerClip y los mismos signos.
 7. Aplicar otro diseño y exportar con Guardar todo. La vista genérica de configuración
    no se debe sobrescribir con los diseños aplicados.
 8. Cambiar a Fundas, cargar y aplicar: conserva su flujo y ajuste anteriores.

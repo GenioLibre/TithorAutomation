@@ -163,7 +163,7 @@ namespace TithorAutomation.Servicios
             copia.RotateEx(-copia.RotationAngle, copia.CenterX, copia.CenterY);
             double altoMm = EsRanglan() ? 273.0 : 196.652;
             double alto = app.ConvertUnits(altoMm, cdrUnit.cdrMillimeter, documento.Unit);
-            double desplazamiento = app.ConvertUnits(10.0, cdrUnit.cdrMillimeter, documento.Unit);
+            double desplazamiento = app.ConvertUnits(EsRanglan() ? 0.0 : 10.0, cdrUnit.cdrMillimeter, documento.Unit);
             double ancho = copia.SizeWidth * alto / copia.SizeHeight;
             if (!DimensionValida(ancho)) throw new InvalidOperationException("La manga no tiene un marco válido.");
             double x, y;
@@ -173,8 +173,8 @@ namespace TithorAutomation.Servicios
             copia.SetSize(ancho, alto);
             copia.CenterX = x;
             copia.CenterY = y - alto / 2.0;
-            // Conservar la alineación superior previa; bajar solo el pivote 10 mm
-            // dentro del rectángulo antes de girar.
+            // Conservar la alineación superior previa. Clásica: bajar solo el pivote
+            // 10 mm dentro del rectángulo. Ranglan: girar en el punto más alto.
             double pivoteY = y - desplazamiento;
             informar("Rotando la manga a " + anguloFinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + " grados");
             copia.RotateEx(anguloFinal - copia.RotationAngle, x, pivoteY);
