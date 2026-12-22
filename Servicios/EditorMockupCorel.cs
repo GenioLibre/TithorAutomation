@@ -145,11 +145,24 @@ namespace TithorAutomation.Servicios
                 && (campo.Referencia == "manga_corta_derecha" || campo.Referencia == "manga_corta_izquierda");
         }
 
-        private double AnguloManga(CampoMockup campo, Shape destino)
+        private bool EsMangaPosterior(Shape destino)
         {
-            bool posterior = mangasFrente.Count > 0
+            return mangasFrente.Count > 0
                 ? !mangasFrente.Contains(Convert.ToString(destino.StaticID))
                 : codigoCamiseta != null && codigoCamiseta.EndsWith("_espalda", StringComparison.Ordinal);
+        }
+
+        // Ranglan, solo frente: pivote 15 mm hacia la derecha de la página en la
+        // manga derecha y hacia la izquierda en la manga izquierda.
+        private double PivoteHorizontalMangaMm(CampoMockup campo, Shape destino)
+        {
+            if (!EsRanglan() || EsMangaPosterior(destino)) return 0.0;
+            return campo.Referencia == "manga_corta_izquierda" ? -15.0 : 15.0;
+        }
+
+        private double AnguloManga(CampoMockup campo, Shape destino)
+        {
+            bool posterior = EsMangaPosterior(destino);
             bool izquierda = campo.Referencia == "manga_corta_izquierda";
             // Frente: derecha positiva, izquierda negativa.
             // Espalda: izquierda positiva, derecha negativa.
@@ -157,7 +170,7 @@ namespace TithorAutomation.Servicios
             return izquierda == posterior ? angulo : -angulo;
         }
 
-        private void ColocarMangaCamiseta(VGCore.Application app, Shape copia, Shape destino, double anguloFinal, Action<string> informar)
+        private void ColocarMangaCamiseta(VGCore.Application app, Shape copia, Shape destino, double anguloFinal, double pivoteHorizontalMm, Action<string> informar)
         {
             informar("Preparando el marco de la manga");
             copia.RotateEx(-copia.RotationAngle, copia.CenterX, copia.CenterY);
@@ -175,10 +188,11 @@ namespace TithorAutomation.Servicios
             copia.CenterY = y - alto / 2.0;
             // Conservar la alineación superior previa. Clásica: bajar solo el pivote
             // 10 mm dentro del rectángulo. Ranglan: girar en el punto más alto.
+            double pivoteX = x + app.ConvertUnits(pivoteHorizontalMm, cdrUnit.cdrMillimeter, documento.Unit);
             double pivoteY = y - desplazamiento;
             informar("Rotando la manga a " + anguloFinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + " grados");
-            copia.RotateEx(anguloFinal - copia.RotationAngle, x, pivoteY);
-            copia.RotationCenterX = x;
+            copia.RotateEx(anguloFinal - copia.RotationAngle, pivoteX, pivoteY);
+            copia.RotationCenterX = pivoteX;
             copia.RotationCenterY = pivoteY;
             ReemplazarContenidoMockup(copia, destino, informar);
         }
@@ -575,7 +589,7 @@ namespace TithorAutomation.Servicios
                         if (EsMangaCamiseta(tarea))
                         {
                             double angulo = AnguloManga(tarea, destino);
-                            ColocarMangaCamiseta(app, copia, destino, angulo, valor => etapa = valor);
+                            ColocarMangaCamiseta(app, copia, destino, angulo, PivoteHorizontalMangaMm(tarea, destino), valor => etapa = valor);
                             continue;
                         }
                         etapa = "Midiendo el marco del diseño y el PowerClip de destino";
