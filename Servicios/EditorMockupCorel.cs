@@ -134,9 +134,14 @@ namespace TithorAutomation.Servicios
             }
         }
 
+        private bool EsRanglan()
+        {
+            return codigoCamiseta != null && codigoCamiseta.StartsWith("ranglan_", StringComparison.Ordinal);
+        }
+
         private bool EsMangaCamiseta(CampoMockup campo)
         {
-            return (codigoCamiseta == "clasico_varon_v" || codigoCamiseta == "clasico_varon_redondo" || codigoCamiseta == "clasico_varon_espalda")
+            return (EsRanglan() || codigoCamiseta == "clasico_varon_v" || codigoCamiseta == "clasico_varon_redondo" || codigoCamiseta == "clasico_varon_espalda")
                 && (campo.Referencia == "manga_corta_derecha" || campo.Referencia == "manga_corta_izquierda");
         }
 
@@ -144,11 +149,12 @@ namespace TithorAutomation.Servicios
         {
             bool posterior = mangasFrente.Count > 0
                 ? !mangasFrente.Contains(Convert.ToString(destino.StaticID))
-                : codigoCamiseta == "clasico_varon_espalda";
+                : codigoCamiseta != null && codigoCamiseta.EndsWith("_espalda", StringComparison.Ordinal);
             bool izquierda = campo.Referencia == "manga_corta_izquierda";
             // Frente: derecha positiva, izquierda negativa.
             // Espalda: izquierda positiva, derecha negativa.
-            return izquierda == posterior ? 294.088 : -294.088;
+            double angulo = EsRanglan() ? 286.816 : 294.088;
+            return izquierda == posterior ? angulo : -angulo;
         }
 
         private void ColocarMangaCamiseta(VGCore.Application app, Shape copia, Shape destino, double anguloFinal, Action<string> informar)
