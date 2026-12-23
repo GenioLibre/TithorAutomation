@@ -236,47 +236,51 @@ namespace TithorAutomation
             {
             if (resultadoAcomodoActual == null || resultadoAcomodoActual.Piezas.Count == 0)
                 {
-                MessageBox.Show("Primero debes analizar los elementos.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Primero debes analizar los elementos.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
                 }
 
             if (resultadoAcomodoActual.TotalNoProcesables > 0)
                 {
-                MessageBox.Show("Existen piezas que no caben dentro del ancho configurado.\n\nAumenta el ancho del material o permite la rotación.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Existen piezas que no caben dentro del ancho configurado.\n\nAumenta el ancho del material o permite la rotación.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
                 }
 
-            VGCore.Application corel = ObtenerCorel();
+            VGCore.Application corel;
+            VGCore.Document documentoActual;
 
-            if (corel == null)
+            try
                 {
-                MessageBox.Show("No se pudo conectar con CorelDRAW.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                corel = ObtenerCorel();
+                documentoActual = ObtenerDocumentoAcomodo();
+                }
+            catch (Exception ex)
+                {
+                MessageBox.Show(this, ex.Message, "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
                 }
-
-            VGCore.Document documentoActual = ObtenerDocumentoAcomodo();
 
             if (documentoActual == null)
                 {
-                MessageBox.Show("No existe un documento abierto en CorelDRAW.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "No existe un documento abierto en CorelDRAW.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
                 }
 
             if (documentoActual == null)
                 {
-                MessageBox.Show("No existe un documento abierto en CorelDRAW.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "No existe un documento abierto en CorelDRAW.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
                 }
 
             if (!EsMismoDocumentoAcomodo(documentoActual, documentoAcomodoActual))
                 {
-                MessageBox.Show("El documento activo cambió después del análisis.\n\nVuelve a analizar los elementos antes de acomodarlos.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "El documento activo cambió después del análisis.\n\nVuelve a analizar los elementos antes de acomodarlos.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 InvalidarAnalisisAcomodo("El documento activo cambió. Vuelve a analizar los elementos.");
                 return;
                 }
 
             DialogResult confirmacion = MessageBox.Show(
-                "Se volverá a analizar la página activa y se acomodarán sus piezas de TITHOR_PRODUCCION.\n\nLa operación podrá deshacerse con un solo Ctrl + Z.\n\n¿Deseas continuar?",
+                this, "Se volverá a analizar la página activa y se acomodarán sus piezas de TITHOR_PRODUCCION.\n\nLa operación podrá deshacerse con un solo Ctrl + Z.\n\n¿Deseas continuar?",
                 "Confirmar acomodo",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
@@ -325,7 +329,7 @@ namespace TithorAutomation
                 resultadoAcomodoActual = null;
                 documentoAcomodoActual = null;
 
-                MessageBox.Show("Las piezas fueron acomodadas correctamente.\n\nPuedes deshacer toda la operación con un solo Ctrl + Z.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Las piezas fueron acomodadas correctamente.\n\nPuedes deshacer toda la operación con un solo Ctrl + Z.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             catch (Exception ex)
                 {
@@ -335,7 +339,7 @@ namespace TithorAutomation
                 lblEstadoAcomodar.Text = "No se pudo completar el acomodo.";
                 lblEstadoAcomodar.ForeColor = System.Drawing.Color.Firebrick;
 
-                MessageBox.Show("No se pudieron acomodar los elementos.\n\n" + ex.Message, "Error de acomodo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, "No se pudieron acomodar los elementos.\n\n" + ex.Message, "Error de acomodo", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             finally
                 {

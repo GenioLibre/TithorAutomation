@@ -199,21 +199,31 @@ namespace TithorAutomation
             lblEstadoEditorMockup.Text = elegido == null ? "Seleccione un mockup sincronizado." : "Vista previa guardada. Pulse Cargar mockup para abrir una copia en CorelDRAW.";
         }
 
-        private void RevisarDocumentoMockup()
+        /// <summary>Devuelve false si no se pudo revisar y conviene reintentar.</summary>
+        private bool RevisarDocumentoMockup()
         {
-            if (operandoMockup) return;
+            if (operandoMockup) return false;
+            // Con mockups cargados hay que preguntar a Corel: no quedarse esperándolo si está ocupado.
+            if (resultadosMockup.Count > 0 && corelApp != null && !vigilanteCorel.CorelAtiende(2000)) return false;
             bool cambio = false;
             foreach (ResultadoMockup resultado in resultadosMockup.ToList())
             {
                 bool abierto;
                 try { abierto = resultado.Editor.EstaAbierto(corelApp); }
-                catch { return; }
+                catch (Exception ex)
+                {
+                    // Corel se cerró: soltar la conexión muerta para que la próxima revisión retire sus mockups.
+                    if (ex.HResult == unchecked((int)0x800706BA) || ex.HResult == unchecked((int)0x800706BE) ||
+                        ex.HResult == unchecked((int)0x80010108))
+                        corelApp = null;
+                    return false;
+                }
                 if (abierto) continue;
                 resultado.Editor.OlvidarDocumentoCerrado();
                 resultadosMockup.Remove(resultado);
                 cambio = true;
             }
-            if (!cambio) return;
+            if (!cambio) return true;
             if (!resultadosMockup.Contains(resultadoMockupActual))
             {
                 resultadoMockupActual = resultadosMockup.FirstOrDefault(x => !x.EsOriginal) ?? resultadosMockup.FirstOrDefault();
@@ -238,6 +248,7 @@ namespace TithorAutomation
                 btnAplicarMockup.Enabled = PuedeAplicarMockup;
                 btnGuardarMockup.Enabled = resultadosMockup.Any(EsMockupExportable);
             lblEstadoEditorMockup.Text = "Se retiraron los mockups cerrados. Puede seleccionar otro resultado o cargar el original.";
+            return true;
         }
 
         private string RutaVistaOriginalMockup(Mockup mockup)

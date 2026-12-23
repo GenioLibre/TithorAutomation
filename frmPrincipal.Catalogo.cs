@@ -56,7 +56,7 @@ namespace TithorAutomation
                     "No se pudieron cargar los productos.";
 
                 MessageBox.Show(
-                    "No se pudieron cargar los productos.\n\n" +
+                    this, "No se pudieron cargar los productos.\n\n" +
                     ex.Message,
                     "Tithor Automation",
                     MessageBoxButtons.OK,
@@ -109,7 +109,7 @@ namespace TithorAutomation
             if (seleccionado == null)
                 {
                 MessageBox.Show(
-                    "Seleccione el producto que desea editar.",
+                    this, "Seleccione el producto que desea editar.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
@@ -124,7 +124,7 @@ namespace TithorAutomation
             if (productoActualizado == null)
                 {
                 MessageBox.Show(
-                    "El producto seleccionado ya no existe.",
+                    this, "El producto seleccionado ya no existe.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -153,7 +153,7 @@ namespace TithorAutomation
                 return;
 
             DialogResult respuesta = MessageBox.Show(
-                "¿Desea desactivar el producto \"" +
+                this, "¿Desea desactivar el producto \"" +
                 producto.Nombre +
                 "\"?\n\n" +
                 "Sus archivos maestros y moldes permanecerán guardados.",
@@ -177,7 +177,7 @@ namespace TithorAutomation
             catch (Exception ex)
                 {
                 MessageBox.Show(
-                    "No se pudo desactivar el producto.\n\n" +
+                    this, "No se pudo desactivar el producto.\n\n" +
                     ex.Message,
                     "Tithor Automation",
                     MessageBoxButtons.OK,
@@ -233,7 +233,7 @@ namespace TithorAutomation
                 LimpiarVistaArchivoMaster();
 
                 MessageBox.Show(
-                    "No se pudo cargar la configuración del Master.\n\n" +
+                    this, "No se pudo cargar la configuración del Master.\n\n" +
                     ex.Message,
                     "Tithor Automation",
                     MessageBoxButtons.OK,
@@ -290,7 +290,7 @@ namespace TithorAutomation
                 lblResumenCatalogo.Text = "Error al cargar el catálogo";
 
                 MessageBox.Show(
-                    "No se pudo cargar el catálogo guardado.\n\n" + ex.Message,
+                    this, "No se pudo cargar el catálogo guardado.\n\n" + ex.Message,
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
@@ -453,7 +453,7 @@ namespace TithorAutomation
             if (producto == null)
                 {
                 MessageBox.Show(
-                    "Seleccione primero un producto.",
+                    this, "Seleccione primero un producto.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
@@ -506,7 +506,7 @@ namespace TithorAutomation
             if (producto == null || producto.Id <= 0)
                 {
                 MessageBox.Show(
-                    "Seleccione primero un producto válido.",
+                    this, "Seleccione primero un producto válido.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
@@ -520,7 +520,7 @@ namespace TithorAutomation
                 !string.Equals(Path.GetExtension(rutaArchivo), ".cdr", StringComparison.OrdinalIgnoreCase))
                 {
                 MessageBox.Show(
-                    "Seleccione un archivo Master de CorelDRAW válido.",
+                    this, "Seleccione un archivo Master de CorelDRAW válido.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -534,7 +534,7 @@ namespace TithorAutomation
             if (productoSeleccionado == null || productoSeleccionado.Id != producto.Id)
                 {
                 MessageBox.Show(
-                    "El producto seleccionado cambió. Vuelva a seleccionar el archivo Master.",
+                    this, "El producto seleccionado cambió. Vuelva a seleccionar el archivo Master.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -562,7 +562,7 @@ namespace TithorAutomation
                 if (esMismoArchivo)
                     {
                     MessageBox.Show(
-                        "El Master \"" +
+                        this, "El Master \"" +
                         informacion.Name +
                         "\" ya está enlazado al producto \"" +
                         producto.Nombre +
@@ -611,7 +611,7 @@ namespace TithorAutomation
                 CargarArchivoMasterDelProducto();
 
                 MessageBox.Show(
-                    "El Master \"" +
+                    this, "El Master \"" +
                     informacion.Name +
                     "\" quedó enlazado al producto \"" +
                     producto.Nombre +
@@ -624,7 +624,7 @@ namespace TithorAutomation
             catch (Exception ex)
                 {
                 MessageBox.Show(
-                    "No se pudo guardar el archivo Master.\n\n" +
+                    this, "No se pudo guardar el archivo Master.\n\n" +
                     ex.Message,
                     "Tithor Automation",
                     MessageBoxButtons.OK,
@@ -640,7 +640,7 @@ namespace TithorAutomation
                     : archivoMasterActual.NombreArchivo;
 
             DialogResult respuesta = MessageBox.Show(
-                "El producto \"" +
+                this, "El producto \"" +
                 producto.Nombre +
                 "\" ya tiene un Master configurado:\n\n" +
                 nombreArchivoActual +
@@ -661,7 +661,7 @@ namespace TithorAutomation
                 !File.Exists(archivoMasterActual.RutaArchivo))
                 {
                 MessageBox.Show(
-                    "No se encontró el archivo Master.",
+                    this, "No se encontró el archivo Master.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -683,7 +683,7 @@ namespace TithorAutomation
                 !File.Exists(archivoMasterActual.RutaArchivo))
                 {
                 MessageBox.Show(
-                    "Seleccione primero un archivo Master válido.",
+                    this, "Seleccione primero un archivo Master válido.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -762,7 +762,7 @@ namespace TithorAutomation
                     "No se pudo analizar el archivo Master.";
 
                 MessageBox.Show(
-                    "No se pudo analizar el Master.\n\n" +
+                    this, "No se pudo analizar el Master.\n\n" +
                     "Tipo: " + ex.GetType().FullName + "\n" +
                     "Código: 0x" + ex.HResult.ToString("X8") +
                     "\n\n" +
@@ -792,7 +792,7 @@ namespace TithorAutomation
                 !File.Exists(archivoMasterActual.RutaArchivo))
                 {
                 MessageBox.Show(
-                    "Seleccione primero un producto con un archivo Master válido.",
+                    this, "Seleccione primero un producto con un archivo Master válido.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -851,7 +851,7 @@ namespace TithorAutomation
                 lblProcesoMaster.Text = "No se pudo crear el PDF de medidas.";
 
                 MessageBox.Show(
-                    "No se pudo crear el PDF de medidas.\n\n" + ex.Message,
+                    this, "No se pudo crear el PDF de medidas.\n\n" + ex.Message,
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error
@@ -1077,7 +1077,7 @@ namespace TithorAutomation
                 btnSincronizarMaster.Enabled = false;
 
                 MessageBox.Show(
-                    "El análisis terminó con advertencias:\n\n" +
+                    this, "El análisis terminó con advertencias:\n\n" +
                     advertencias,
                     "Revisar Master",
                     MessageBoxButtons.OK,
@@ -1190,7 +1190,7 @@ namespace TithorAutomation
             if (archivoMasterActual == null || !File.Exists(archivoMasterActual.RutaArchivo))
                 {
                 MessageBox.Show(
-                    "No existe un archivo Master válido.",
+                    this, "No existe un archivo Master válido.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -1202,7 +1202,7 @@ namespace TithorAutomation
             if (moldesAnalizados == null || moldesAnalizados.Count == 0)
                 {
                 MessageBox.Show(
-                    "Primero debe analizar el archivo Master.",
+                    this, "Primero debe analizar el archivo Master.",
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
@@ -1216,7 +1216,7 @@ namespace TithorAutomation
             if (!string.IsNullOrWhiteSpace(errorValidacion))
                 {
                 MessageBox.Show(
-                    "El catálogo no puede sincronizarse:\n\n" + errorValidacion,
+                    this, "El catálogo no puede sincronizarse:\n\n" + errorValidacion,
                     "Revisar catálogo",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -1234,7 +1234,7 @@ namespace TithorAutomation
             if (cambioDespuesDelAnalisis)
                 {
                 MessageBox.Show(
-                    "El archivo Master cambió después del análisis.\n\nVuelva a analizarlo antes de sincronizar.",
+                    this, "El archivo Master cambió después del análisis.\n\nVuelva a analizarlo antes de sincronizar.",
                     "Master modificado",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -1246,7 +1246,7 @@ namespace TithorAutomation
                 }
 
             DialogResult respuesta = MessageBox.Show(
-                "Se guardarán " + moldesAnalizados.Count + " moldes para el producto seleccionado.\n\n¿Desea continuar?",
+                this, "Se guardarán " + moldesAnalizados.Count + " moldes para el producto seleccionado.\n\n¿Desea continuar?",
                 "Sincronizar catálogo",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question,
@@ -1310,7 +1310,7 @@ namespace TithorAutomation
                 lblProcesoMaster.Text = "El catálogo está actualizado.";
 
                 MessageBox.Show(
-                    "El catálogo se sincronizó correctamente.\n\nMoldes guardados: " + moldesAnalizados.Count,
+                    this, "El catálogo se sincronizó correctamente.\n\nMoldes guardados: " + moldesAnalizados.Count,
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
@@ -1325,7 +1325,7 @@ namespace TithorAutomation
                 lblProcesoMaster.Text = "No se pudo guardar el catálogo.";
 
                 MessageBox.Show(
-                    "No se pudo sincronizar el catálogo.\n\n" + ex.Message,
+                    this, "No se pudo sincronizar el catálogo.\n\n" + ex.Message,
                     "Tithor Automation",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error

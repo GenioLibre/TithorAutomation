@@ -62,11 +62,12 @@ namespace TithorAutomation
             btnProduccion.Enabled = true;
             btnProduccion.Visible = true;
 
-            // Cada 3 s basta para mostrar el estado de Corel sin cargarlo en reposo.
-            tmrConexionCorel.Interval = 3000;
+            // Cada revisión muestra la consulta anterior y pide otra en segundo plano.
+            tmrConexionCorel.Interval = 1500;
             tmrConexionCorel.Start();
 
-            ActualizarEstadoCorel();
+            AplicarEstadoCorel(new EstadoCorel { Desconectado = true });
+            vigilanteCorel.Solicitar();
 
             
 
@@ -155,9 +156,9 @@ namespace TithorAutomation
             pnlEstadoCorelGlobal.Visible = true;
             pnlEstadoCorelGlobal.BringToFront();
 
-            // El temporizador no revisa mockups fuera de su pantalla: revisar al entrar.
-            if (panelMockups != null && panelSeleccionado == panelMockups && corelApp != null)
-                RevisarDocumentoMockup();
+            // Los mockups no se revisan fuera de su pantalla: hacerlo en la próxima revisión.
+            if (panelMockups != null && panelSeleccionado == panelMockups)
+                firmaMockupsRevisada = null;
             }
         private void ActualizarBotonNavegacion(System.Windows.Forms.Button boton, bool seleccionado)
             {

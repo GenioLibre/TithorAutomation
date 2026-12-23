@@ -16,18 +16,21 @@ namespace TithorAutomation
     public partial class frmPrincipal
         {
         private System.Windows.Forms.Panel panelMockupsCache;
+        private readonly VigilanteCorel vigilanteCorel = new VigilanteCorel(BuscarCorelAbierto);
+        private string firmaMockupsRevisada;
 
         private void TemporizadorCorel_Tick(object sender, EventArgs e)
             {
             if (IsDisposed || Disposing) return;
 
-            // Los mockups solo se revisan mientras su pantalla está visible;
-            // al volver a ella se revisan de inmediato (ver MostrarPanel).
-            if (panelMockupsCache == null) panelMockupsCache = BuscarPanelMockups();
-            if (panelMockupsCache != null && panelMockupsCache.Visible)
-                RevisarDocumentoMockup();
+            // El estado se consulta en otro hilo: aquí solo se muestra lo último que contestó Corel.
+            EstadoCorel estado = vigilanteCorel.Tomar();
+            if (estado != null)
+                AplicarEstadoCorel(estado);
+            else if (vigilanteCorel.SinRespuesta)
+                MostrarCorelOcupado();
 
-            ActualizarEstadoCorel();
+            vigilanteCorel.Solicitar();
             }
 
         private static readonly System.Drawing.Color ColorConectado = System.Drawing.Color.FromArgb(46, 166, 111);
@@ -42,45 +45,71 @@ namespace TithorAutomation
             if (etiqueta.ForeColor != color) etiqueta.ForeColor = color;
             }
 
-        private void ActualizarEstadoCorel()
+        private void MostrarCorelOcupado()
             {
-            try
-                {
-                // Si Corel se abrió después que Tithor, conectarse sin esperar a que se pulse un botón.
-                if (corelApp == null)
-                    corelApp = BuscarCorelAbierto();
-
-                if (corelApp == null)
-                    {
-                    AsignarEtiqueta(lblEstadoCorel, "● CorelDRAW desconectado", ColorDesconectado);
-                    AsignarEtiqueta(lblDocumentoActivo, "Sin conexión", lblDocumentoActivo.ForeColor);
-                    return;
-                    }
-
-                int cantidadDocumentos = corelApp.Documents.Count;
-
-                AsignarEtiqueta(lblEstadoCorel, "● CorelDRAW 2026 conectado", ColorConectado);
-
-                if (cantidadDocumentos == 0)
-                    {
-                    if (documentoAnalisisColor != null || vistaPreviaActiva)
-                        LimpiarResaltadoDesconectado();
-                    AsignarEtiqueta(lblDocumentoActivo, "Sin documento abierto", ColorSinDocumento);
-                    return;
-                    }
-
-                AsignarEtiqueta(lblDocumentoActivo, "Documento: " + corelApp.ActiveDocument.Name, ColorDocumento);
-                }
-            catch
-                {
-                corelApp = null;
-                LimpiarResaltadoDesconectado();
-                AsignarEtiqueta(lblEstadoCorel, "● CorelDRAW desconectado", ColorDesconectado);
-                AsignarEtiqueta(lblDocumentoActivo, "Sin documento abierto", ColorSinDocumento);
-                }
+            AsignarEtiqueta(lblEstadoCorel, "● CorelDRAW ocupado", ColorSinDocumento);
             }
+
+        private void AplicarEstadoCorel(EstadoCorel estado)
+            {
+            if (estado.Ocupado)
+                {
+                MostrarCorelOcupado();
+                return;
+                }
+
+            if (!estado.Conectado)
+                {
+                // Corel abierto pero todavía sin contestar: conservar la conexión y el análisis.
+                if (!estado.Desconectado && corelApp != null)
+                    return;
+
+                if (corelApp != null)
+                    {
+                    corelApp = null;
+                    LimpiarResaltadoDesconectado();
+                    }
+
+                RevisarMockupsSiCambio("");
+                AsignarEtiqueta(lblEstadoCorel, "● CorelDRAW desconectado", ColorDesconectado);
+                AsignarEtiqueta(lblDocumentoActivo, "Sin conexión", ColorSinDocumento);
+                return;
+                }
+
+            RevisarMockupsSiCambio(estado.Firma);
+            AsignarEtiqueta(lblEstadoCorel, "● CorelDRAW 2026 conectado", ColorConectado);
+
+            if (estado.Documentos == 0)
+                {
+                if (documentoAnalisisColor != null || vistaPreviaActiva)
+                    LimpiarResaltadoDesconectado();
+                AsignarEtiqueta(lblDocumentoActivo, "Sin documento abierto", ColorSinDocumento);
+                return;
+                }
+
+            AsignarEtiqueta(lblDocumentoActivo, "Documento: " + estado.DocumentoActivo, ColorDocumento);
+            }
+
+        // Comparar los mockups sí llama a Corel desde el formulario: hacerlo solo con su
+        // pantalla visible y cuando cambió la lista de documentos abiertos.
+        private void RevisarMockupsSiCambio(string firma)
+            {
+            if (panelMockupsCache == null) panelMockupsCache = BuscarPanelMockups();
+            if (panelMockupsCache == null || !panelMockupsCache.Visible || firma == firmaMockupsRevisada) return;
+            if (RevisarDocumentoMockup()) firmaMockupsRevisada = firma;
+            }
+
         private VGCore.Application ObtenerCorel()
             {
+            // Con una ventana de diálogo abierta o una tarea en curso, Corel no contesta y Tithor
+            // quedaría congelado esperándolo: mejor avisar.
+            if (!vigilanteCorel.CorelAtiende(5000))
+                throw new InvalidOperationException(
+                    "CorelDRAW está ocupado. Cierre las ventanas abiertas en CorelDRAW o espere a que termine, y vuelva a intentarlo.");
+
+            // Lo consultado antes de esta operación puede quedar viejo cuando termine.
+            vigilanteCorel.Descartar();
+
             try
                 {
                 if (corelApp != null)

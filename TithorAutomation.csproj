@@ -186,6 +186,7 @@
     <Compile Include="Servicios\EscaladorPowerClip.cs" />
     <Compile Include="Servicios\RegistroDiagnostico.cs" />
     <Compile Include="Servicios\SesionCorel.cs" />
+    <Compile Include="Servicios\VigilanteCorel.cs" />
     <Compile Include="Servicios\NombresCorel.cs" />
     <Compile Include="Servicios\TextoNormalizado.cs" />
     <Compile Include="frmPrincipal.Escalar.cs">

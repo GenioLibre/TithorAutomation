@@ -138,7 +138,7 @@ namespace TithorAutomation
             catch (InvalidOperationException ex)
             {
                 MessageBox.Show(
-                    ex.Message,
+                    this, ex.Message,
                     "Validación",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -149,7 +149,7 @@ namespace TithorAutomation
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "No se pudo guardar el producto.\n\n" +
+                    this, "No se pudo guardar el producto.\n\n" +
                     ex.Message,
                     "Tithor Automation",
                     MessageBoxButtons.OK,
@@ -170,7 +170,7 @@ namespace TithorAutomation
             if (string.IsNullOrWhiteSpace(nombre))
             {
                 MessageBox.Show(
-                    "Ingrese el nombre del producto.",
+                    this, "Ingrese el nombre del producto.",
                     "Datos incompletos",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
@@ -183,7 +183,7 @@ namespace TithorAutomation
             if (string.IsNullOrWhiteSpace(codigo))
             {
                 MessageBox.Show(
-                    "Ingrese un código interno para el producto.",
+                    this, "Ingrese un código interno para el producto.",
                     "Datos incompletos",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
@@ -200,7 +200,7 @@ namespace TithorAutomation
             if (productoRepositorio.ExisteCodigo(codigo, idExcluido))
             {
                 MessageBox.Show(
-                    "Ya existe otro producto con el código \"" +
+                    this, "Ya existe otro producto con el código \"" +
                     codigo + "\".",
                     "Código duplicado",
                     MessageBoxButtons.OK,
