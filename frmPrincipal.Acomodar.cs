@@ -323,13 +323,13 @@ namespace TithorAutomation
                 MostrarProgresoOperacion(prgAcomodar, 1, 1);
 
                 lblAltoResultado.Text = resultadoAcomodoActual.AltoEstimado.ToString("0.0") + " mm";
-                lblEstadoAcomodar.Text = "Acomodo terminado correctamente.";
+                lblEstadoAcomodar.Text = "Acomodo terminado. Último paso: Finalizar.";
                 lblEstadoAcomodar.ForeColor = System.Drawing.Color.SeaGreen;
 
                 resultadoAcomodoActual = null;
                 documentoAcomodoActual = null;
 
-                MessageBox.Show(this, "Las piezas fueron acomodadas correctamente.\n\nPuedes deshacer toda la operación con un solo Ctrl + Z.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Las piezas fueron acomodadas correctamente.\n\nÚltimo paso: pulsa Finalizar.\n\nPuedes deshacer toda la operación con un solo Ctrl + Z.", "Acomodar", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             catch (Exception ex)
                 {

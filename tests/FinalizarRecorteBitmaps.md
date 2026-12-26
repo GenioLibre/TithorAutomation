@@ -2,6 +2,13 @@
 
 Validación manual pendiente en Windows/CorelDRAW 2026. Trabajar con una copia del pedido.
 
+## Orden del flujo
+
+El botón y el checkbox están en Acomodar. Orden: Analizar, Acomodar elementos y, como paso final, Finalizar.
+
+- Acomodar con rotación permitida y luego finalizar: ninguna pieza debe cambiar de posición, giro ni tamaño.
+- Al terminar, la tabla y el alto del acomodo deben seguir visibles.
+
 ## Convertir todo a mapa de bits activado
 
 - Crear en TITHOR_PRODUCCION varios PowerClips con textos, bitmaps y grupos; incluir texto en trayecto y efectos con objetos asociados.

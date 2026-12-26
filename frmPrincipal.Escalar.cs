@@ -996,7 +996,7 @@ namespace TithorAutomation
                 if (!capa.Editable) throw new InvalidOperationException("La capa TITHOR_PRODUCCION está bloqueada.");
                 bool aplanar = chkConvertirTodoBitmap.Checked;
                 if (MessageBox.Show(this,
-                    "Se convertirán los textos a curvas y se desagruparán los moldes de TITHOR_PRODUCCION en la página activa.\n\nLos textos dejarán de ser editables y se limpiarán las tareas de escalado. También se recortará el excedente dentro de los PowerClips y todas las imágenes de esta capa se convertirán a CMYK a 100 ppp.\n¿Desea finalizar?",
+                    "Este es el paso final: hágalo después de acomodar las piezas.\n\nSe convertirán los textos a curvas y se desagruparán los moldes de TITHOR_PRODUCCION en la página activa.\n\nLos textos dejarán de ser editables y se limpiarán las tareas de escalado. También se recortará el excedente dentro de los PowerClips y todas las imágenes de esta capa se convertirán a CMYK a 100 ppp.\n¿Desea finalizar?",
                     "Confirmar finalización" + (aplanar ? " — contenido a bitmap CMYK 100 ppp" : ""), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                     return;
                 btnFinalizarEscalar.Enabled = false;
@@ -1083,11 +1083,12 @@ namespace TithorAutomation
                 cboTareaEscalar.DataSource = null;
                 cboTareaEscalar.Items.Clear();
                 dgvEscalar.Rows.Clear();
-                lblEstadoEscalar.Text = "Pedido finalizado. Analice el documento para continuar.";
-                // Los moldes se separaron: el análisis de acomodo ya no corresponde.
-                InvalidarAnalisisAcomodo("");
-                MostrarProgresoOperacion(prgAcomodar, 1, 1);
-                lblEstadoAcomodar.Text = clipsFinales.Count + " PowerClips con contenido unificado; " + textos.Count + " textos convertidos; " + recortados + " mapas de bits recortados; " + bitmaps.Count + " imágenes en CMYK a 100 ppp. Moldes separados para moverlos.";
+                lblEstadoEscalar.Text = "Pedido finalizado.";
+                // Finalizar es el último paso: descartar un análisis sin aplicar, pero
+                // conservar en pantalla la tabla y el alto del acomodo ya hecho.
+                resultadoAcomodoActual = null;
+                documentoAcomodoActual = null;
+                lblEstadoAcomodar.Text = "Pedido finalizado: " + clipsFinales.Count + " PowerClips con contenido unificado; " + textos.Count + " textos convertidos; " + recortados + " mapas de bits recortados; " + bitmaps.Count + " imágenes en CMYK a 100 ppp.";
                 }
             catch (Exception ex)
                 {
@@ -1119,7 +1120,7 @@ namespace TithorAutomation
                 btnAcomodarElementos.Enabled = !terminado && acomodarHabilitado;
                 }
             if (terminado)
-                MessageBox.Show(this, "Textos convertidos a curvas y moldes separados. Puede mover cada PowerClip.\nPuede deshacer esta operación con Ctrl+Z en CorelDRAW.", "Proceso terminado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "Pedido finalizado: textos convertidos a curvas y moldes separados.\nPuede deshacer esta operación con Ctrl+Z en CorelDRAW.", "Proceso terminado", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
 
         private void btnAplicarEscalar_Click(object sender, EventArgs e)
