@@ -955,13 +955,14 @@ namespace TithorAutomation
 
         private void btnFinalizarEscalar_Click(object sender, EventArgs e)
             {
-            if (!btnAnalizarEscalar.Enabled) return;
+            if (!btnAnalizarEscalar.Enabled || !btnAnalizarAcomodo.Enabled) return;
             VGCore.Document documento = null;
             VGCore.Application corel = null;
             bool abierto = false, cambios = false;
             SesionCorel sesion = null;
             bool temporizador = tmrConexionCorel.Enabled;
             bool aplicarHabilitado = btnAplicarEscalar.Enabled;
+            bool acomodarHabilitado = btnAcomodarElementos.Enabled;
             bool terminado = false;
             int actual = 0, total = 0;
             string pasoActual = "Buscando TITHOR_PRODUCCION en la página activa";
@@ -973,11 +974,12 @@ namespace TithorAutomation
                 // de preparaciones/borrados rápidos para no ralentizar Corel.
                 if (forzar || relojEstado.ElapsedMilliseconds >= 100)
                     {
-                    lblEstadoEscalar.Text = paso;
-                    lblEstadoEscalar.Refresh();
+                    lblEstadoAcomodar.Text = paso;
+                    lblEstadoAcomodar.Refresh();
                     relojEstado.Restart();
                     }
                 };
+            lblEstadoAcomodar.ResetForeColor();
             try
                 {
                 documento = DocumentoActivoEscalar();
@@ -1000,10 +1002,12 @@ namespace TithorAutomation
                 btnFinalizarEscalar.Enabled = false;
                 btnAnalizarEscalar.Enabled = false;
                 btnAplicarEscalar.Enabled = false;
+                btnAnalizarAcomodo.Enabled = false;
+                btnAcomodarElementos.Enabled = false;
                 tmrConexionCorel.Stop();
                 sesion = SesionCorel.Iniciar(corel);
                 informar("Preparando Finalizar: TITHOR_PRODUCCION", true);
-                MostrarProgresoOperacion(prgEscalar, 0, 0);
+                MostrarProgresoOperacion(prgAcomodar, 0, 0);
                 var textos = new List<VGCore.Shape>();
                 var grupos = new List<VGCore.Shape>();
                 var bitmaps = new List<Tuple<VGCore.Shape, double[]>>();
@@ -1013,13 +1017,13 @@ namespace TithorAutomation
                 total = textos.Count + grupos.Count + bitmaps.Count + clipsFinales.Count;
                 if (total == 0)
                     {
-                    MostrarProgresoOperacion(prgEscalar, 0, 1);
+                    MostrarProgresoOperacion(prgAcomodar, 0, 1);
                     informar("No hay elementos pendientes de finalizar.", true);
                     return;
                     }
                 documento.BeginCommandGroup("Tithor - Textos a curvas y separar moldes");
                 abierto = true;
-                MostrarProgresoOperacion(prgEscalar, 0, total);
+                MostrarProgresoOperacion(prgAcomodar, 0, total);
                 int recortados = 0;
                 foreach (VGCore.Shape clip in clipsFinales)
                     {
@@ -1028,7 +1032,7 @@ namespace TithorAutomation
                     cambios = true;
                     AplanarContenidoFinal(clip, paso => informar(objetoActual + " — " + paso,
                         !paso.StartsWith("Retirando contenido", StringComparison.Ordinal)));
-                    MostrarProgresoOperacion(prgEscalar, ++actual, total);
+                    MostrarProgresoOperacion(prgAcomodar, ++actual, total);
                     }
                 foreach (var entrada in bitmaps)
                     {
@@ -1050,21 +1054,21 @@ namespace TithorAutomation
                     imagen.Bitmap.Resample(0, 0, true, 100, 100);
                     // Resample conserva el tamaño físico. No volver a llamar a
                     // SetSize sobre la referencia COM recién remuestreada.
-                    MostrarProgresoOperacion(prgEscalar, ++actual, total);
+                    MostrarProgresoOperacion(prgAcomodar, ++actual, total);
                     }
                 foreach (VGCore.Shape texto in textos)
                     {
                     informar("[" + (actual + 1) + "/" + total + "] Texto: " + DescribirObjetoFinal(texto) + " — Convirtiendo a curvas", true);
                     cambios = true;
                     texto.ConvertToCurves();
-                    MostrarProgresoOperacion(prgEscalar, ++actual, total);
+                    MostrarProgresoOperacion(prgAcomodar, ++actual, total);
                     }
                 foreach (VGCore.Shape grupo in grupos)
                     {
                     informar("[" + (actual + 1) + "/" + total + "] Grupo: " + DescribirObjetoFinal(grupo) + " — Separando", true);
                     cambios = true;
                     grupo.Ungroup();
-                    MostrarProgresoOperacion(prgEscalar, ++actual, total);
+                    MostrarProgresoOperacion(prgAcomodar, ++actual, total);
                     }
                 informar("Cerrando la operación Finalizar", true);
                 documento.EndCommandGroup();
@@ -1079,7 +1083,11 @@ namespace TithorAutomation
                 cboTareaEscalar.DataSource = null;
                 cboTareaEscalar.Items.Clear();
                 dgvEscalar.Rows.Clear();
-                lblEstadoEscalar.Text = clipsFinales.Count + " PowerClips con contenido unificado; " + textos.Count + " textos convertidos; " + recortados + " mapas de bits recortados; " + bitmaps.Count + " imágenes en CMYK a 100 ppp. Moldes separados para moverlos.";
+                lblEstadoEscalar.Text = "Pedido finalizado. Analice el documento para continuar.";
+                // Los moldes se separaron: el análisis de acomodo ya no corresponde.
+                InvalidarAnalisisAcomodo("");
+                MostrarProgresoOperacion(prgAcomodar, 1, 1);
+                lblEstadoAcomodar.Text = clipsFinales.Count + " PowerClips con contenido unificado; " + textos.Count + " textos convertidos; " + recortados + " mapas de bits recortados; " + bitmaps.Count + " imágenes en CMYK a 100 ppp. Moldes separados para moverlos.";
                 }
             catch (Exception ex)
                 {
@@ -1096,7 +1104,7 @@ namespace TithorAutomation
                         }
                     }
                 catch (Exception rollback) { detalle += "\nNo se pudo revertir: " + rollback.Message; }
-                MostrarProgresoOperacion(prgEscalar, actual, Math.Max(1, total));
+                MostrarProgresoOperacion(prgAcomodar, actual, Math.Max(1, total));
                 informar("Detenido en: " + puntoFallo, true);
                 MessageBox.Show(this, detalle, "Curvas y separar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
@@ -1107,6 +1115,8 @@ namespace TithorAutomation
                 btnFinalizarEscalar.Enabled = true;
                 btnAnalizarEscalar.Enabled = true;
                 btnAplicarEscalar.Enabled = !terminado && aplicarHabilitado;
+                btnAnalizarAcomodo.Enabled = true;
+                btnAcomodarElementos.Enabled = !terminado && acomodarHabilitado;
                 }
             if (terminado)
                 MessageBox.Show(this, "Textos convertidos a curvas y moldes separados. Puede mover cada PowerClip.\nPuede deshacer esta operación con Ctrl+Z en CorelDRAW.", "Proceso terminado", MessageBoxButtons.OK, MessageBoxIcon.Information);

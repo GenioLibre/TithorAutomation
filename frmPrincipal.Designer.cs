@@ -2040,8 +2040,6 @@ namespace TithorAutomation
             // 
             this.groupBox1.Controls.Add(this.prgEscalar);
             this.groupBox1.Controls.Add(this.lblEstadoEscalar);
-            this.groupBox1.Controls.Add(this.btnFinalizarEscalar);
-            this.groupBox1.Controls.Add(this.chkConvertirTodoBitmap);
             this.groupBox1.Controls.Add(this.btnAnalizarEscalar);
             this.groupBox1.Controls.Add(this.btnAplicarEscalar);
             this.groupBox1.Controls.Add(this.chkReemplazoPorLote);
@@ -2083,7 +2081,7 @@ namespace TithorAutomation
             this.btnFinalizarEscalar.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(((int)(((byte)(44)))), ((int)(((byte)(48)))), ((int)(((byte)(82)))));
             this.btnFinalizarEscalar.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnFinalizarEscalar.ForeColor = System.Drawing.Color.FromArgb(((int)(((byte)(44)))), ((int)(((byte)(48)))), ((int)(((byte)(82)))));
-            this.btnFinalizarEscalar.Location = new System.Drawing.Point(782, 35);
+            this.btnFinalizarEscalar.Location = new System.Drawing.Point(779, 24);
             this.btnFinalizarEscalar.Name = "btnFinalizarEscalar";
             this.btnFinalizarEscalar.Size = new System.Drawing.Size(106, 40);
             this.btnFinalizarEscalar.TabIndex = 46;
@@ -2093,9 +2091,9 @@ namespace TithorAutomation
             // chkConvertirTodoBitmap
             this.chkConvertirTodoBitmap.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right;
             this.chkConvertirTodoBitmap.AutoSize = true;
-            this.chkConvertirTodoBitmap.Location = new System.Drawing.Point(668, 78);
+            this.chkConvertirTodoBitmap.Location = new System.Drawing.Point(680, 72);
             this.chkConvertirTodoBitmap.Name = "chkConvertirTodoBitmap";
-            this.chkConvertirTodoBitmap.Size = new System.Drawing.Size(220, 17);
+            this.chkConvertirTodoBitmap.Size = new System.Drawing.Size(205, 21);
             this.chkConvertirTodoBitmap.TabIndex = 47;
             this.chkConvertirTodoBitmap.Text = "Convertir todo a mapa de bits";
             this.chkConvertirTodoBitmap.UseVisualStyleBackColor = true;
@@ -2109,7 +2107,7 @@ namespace TithorAutomation
             this.btnAnalizarEscalar.FlatAppearance.BorderSize = 0;
             this.btnAnalizarEscalar.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnAnalizarEscalar.ForeColor = System.Drawing.Color.White;
-            this.btnAnalizarEscalar.Location = new System.Drawing.Point(525, 35);
+            this.btnAnalizarEscalar.Location = new System.Drawing.Point(636, 35);
             this.btnAnalizarEscalar.Name = "btnAnalizarEscalar";
             this.btnAnalizarEscalar.Size = new System.Drawing.Size(140, 40);
             this.btnAnalizarEscalar.TabIndex = 41;
@@ -2123,7 +2121,7 @@ namespace TithorAutomation
             this.btnAplicarEscalar.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnAplicarEscalar.FlatAppearance.BorderSize = 0;
             this.btnAplicarEscalar.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnAplicarEscalar.Location = new System.Drawing.Point(671, 35);
+            this.btnAplicarEscalar.Location = new System.Drawing.Point(782, 35);
             this.btnAplicarEscalar.Name = "btnAplicarEscalar";
             this.btnAplicarEscalar.Size = new System.Drawing.Size(106, 40);
             this.btnAplicarEscalar.TabIndex = 40;
@@ -2827,7 +2825,7 @@ namespace TithorAutomation
             this.panel9.Margin = new System.Windows.Forms.Padding(0);
             this.panel9.Name = "panel9";
             this.panel9.Padding = new System.Windows.Forms.Padding(8, 0, 8, 0);
-            this.panel9.Size = new System.Drawing.Size(896, 271);
+            this.panel9.Size = new System.Drawing.Size(896, 226);
             this.panel9.TabIndex = 44;
             // 
             // dgvAcomodo
@@ -2882,7 +2880,7 @@ namespace TithorAutomation
             this.dgvAcomodo.RowHeadersVisible = false;
             this.dgvAcomodo.RowTemplate.Height = 34;
             this.dgvAcomodo.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
-            this.dgvAcomodo.Size = new System.Drawing.Size(880, 271);
+            this.dgvAcomodo.Size = new System.Drawing.Size(880, 226);
             this.dgvAcomodo.TabIndex = 43;
             // 
             // colEstadoAcomodo
@@ -2931,12 +2929,14 @@ namespace TithorAutomation
             // 
             this.groupBox2.Controls.Add(this.btnAnalizarAcomodo);
             this.groupBox2.Controls.Add(this.btnAcomodarElementos);
+            this.groupBox2.Controls.Add(this.btnFinalizarEscalar);
+            this.groupBox2.Controls.Add(this.chkConvertirTodoBitmap);
             this.groupBox2.Controls.Add(this.lblEstadoAcomodar);
             this.groupBox2.Controls.Add(this.prgAcomodar);
             this.groupBox2.Dock = System.Windows.Forms.DockStyle.Bottom;
-            this.groupBox2.Location = new System.Drawing.Point(0, 511);
+            this.groupBox2.Location = new System.Drawing.Point(0, 466);
             this.groupBox2.Name = "groupBox2";
-            this.groupBox2.Size = new System.Drawing.Size(896, 100);
+            this.groupBox2.Size = new System.Drawing.Size(896, 145);
             this.groupBox2.TabIndex = 6;
             this.groupBox2.TabStop = false;
             // 
@@ -2948,7 +2948,7 @@ namespace TithorAutomation
             this.btnAnalizarAcomodo.FlatAppearance.BorderSize = 0;
             this.btnAnalizarAcomodo.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnAnalizarAcomodo.ForeColor = System.Drawing.Color.White;
-            this.btnAnalizarAcomodo.Location = new System.Drawing.Point(575, 24);
+            this.btnAnalizarAcomodo.Location = new System.Drawing.Point(463, 24);
             this.btnAnalizarAcomodo.Name = "btnAnalizarAcomodo";
             this.btnAnalizarAcomodo.Size = new System.Drawing.Size(130, 40);
             this.btnAnalizarAcomodo.TabIndex = 39;
@@ -2962,7 +2962,7 @@ namespace TithorAutomation
             this.btnAcomodarElementos.Cursor = System.Windows.Forms.Cursors.Hand;
             this.btnAcomodarElementos.FlatAppearance.BorderSize = 0;
             this.btnAcomodarElementos.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.btnAcomodarElementos.Location = new System.Drawing.Point(711, 24);
+            this.btnAcomodarElementos.Location = new System.Drawing.Point(599, 24);
             this.btnAcomodarElementos.Name = "btnAcomodarElementos";
             this.btnAcomodarElementos.Size = new System.Drawing.Size(174, 40);
             this.btnAcomodarElementos.TabIndex = 38;
@@ -2974,7 +2974,7 @@ namespace TithorAutomation
             this.lblEstadoAcomodar.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
             this.lblEstadoAcomodar.AutoSize = true;
             this.lblEstadoAcomodar.Font = new System.Drawing.Font("Segoe UI", 8F);
-            this.lblEstadoAcomodar.Location = new System.Drawing.Point(10, 51);
+            this.lblEstadoAcomodar.Location = new System.Drawing.Point(10, 98);
             this.lblEstadoAcomodar.Name = "lblEstadoAcomodar";
             this.lblEstadoAcomodar.Size = new System.Drawing.Size(100, 13);
             this.lblEstadoAcomodar.TabIndex = 42;
@@ -2984,7 +2984,7 @@ namespace TithorAutomation
             // 
             this.prgAcomodar.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
-            this.prgAcomodar.Location = new System.Drawing.Point(10, 72);
+            this.prgAcomodar.Location = new System.Drawing.Point(10, 117);
             this.prgAcomodar.Name = "prgAcomodar";
             this.prgAcomodar.Size = new System.Drawing.Size(875, 16);
             this.prgAcomodar.TabIndex = 41;
